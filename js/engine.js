@@ -168,6 +168,7 @@
       line: line,
       ws: ZG.wangShuai(plan.yueZhi, line.zhi),
       daySame: line.zhi === plan.dayZhi,
+      dayBi: line.zhi !== plan.dayZhi && ZG.ZHI_WX[plan.dayZhi] === line.wx,
       daySheng: ZG.sheng(ZG.ZHI_WX[plan.dayZhi], line.wx),
       dayKe: ZG.ke(ZG.ZHI_WX[plan.dayZhi], line.wx),
       dayChong: line.dayChong,
@@ -182,6 +183,7 @@
       if (!o.moving || o.pos === line.pos) { return; }
       if (ZG.sheng(o.wx, line.wx)) { st.help += 1; st.helpers.push(o); }
       if (ZG.ke(o.wx, line.wx)) { st.hurt += 1; st.hurters.push(o); }
+      if (ZG.ke(line.wx, o.wx)) { st.drain = (st.drain || 0) + 1; st.drains = st.drains || []; st.drains.push(o); }
     });
     /* 动而化出什么 */
     if (line.moving && line.bian) {
@@ -204,6 +206,7 @@
     var s = 0;
     s += { 旺: 2.5, 相: 1.5, 休: -0.5, 囚: -1.5, 死: -2.5 }[st.ws] || 0;
     if (st.daySame) { s += 1.5; }
+    else if (st.dayBi) { s += 0.7; }
     else if (st.daySheng) { s += 1; }
     else if (st.dayKe) { s -= 1.5; }
     if (st.dayChong) { s -= 1.2; }
@@ -278,11 +281,12 @@
         '——' + wsTxt + '。';
       p2 += '日辰是' + plan.dayGZ + '：' +
         (st.daySame ? '与它同气，当天最得力。'
+          : st.dayBi ? '与它同一路五行，算是帮衬，算不得临日。'
           : st.daySheng ? '日辰生它，等于有人托着。'
             : st.dayKe ? '日辰克它，当天受压制，办起来发紧。'
               : st.dayChong ? '日辰冲它，会被冲动，事情要起变化。'
                 : '不生不克，平平。');
-      if (st.po) { p2 += '它又与月建相冲，是「月破」——这个月里最虚，事情容易卡在这一处。'; }
+      if (st.po) { p2 += '用神又与月建相冲，成了「月破」——这个月里它最虚，事情容易卡在这一处。'; }
       if (st.kong) { p2 += '它落在旬空里（' + plan.kong.join('、') + '空），眼下是虚位，要等出空才见落实。'; }
     } else {
       p2 += '时下' + plan.yueZhi + '月、日辰' + plan.dayGZ + '，日月只作背景，主要看世应。';
@@ -325,6 +329,27 @@
         p3 += st.helpers.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
           '发动生它，是帮手。';
       }
+      if (st && st.drain) {
+        p3 += st.drains.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+          '发动，反倒是用神去克它——你得腾出手来管这一头，力气分散。';
+      }
+      /* 每一处动爻化出什么，说清楚走向 */
+      var moved = plan.lines.filter(function (l) { return l.moving; });
+      if (moved.length) {
+        p3 += '各爻的走向：' + moved.map(function (l) {
+          var t = l.posName + '（' + l.lq + l.zhi + '）化' + l.bian.zhi + l.bian.wx + '（' + l.bian.lq + '）';
+          if (l.kong) { t += '，本身旬空，动起来也没多少力'; }
+          if (ZG.jinOf(l.zhi) === l.bian.zhi) { t += '，化进神'; }
+          else if (ZG.tuiOf(l.zhi) === l.bian.zhi) { t += '，化退神'; }
+          else if (l.bian.kong) { t += '，化空'; }
+          else if (ZG.sheng(l.bian.wx, l.wx)) { t += '，回头生'; }
+          else if (ZG.ke(l.bian.wx, l.wx)) { t += '，回头克'; }
+          return t;
+        }).join('；') + '。';
+        if (st && !st.help && !st.hurt && !st.drain) {
+          p3 += '这几处动的与用神不生不克，多是旁枝上的变动，主线还得看用神自己。';
+        }
+      }
     }
     items.push({ t: t3, p: p3 });
 
@@ -350,7 +375,7 @@
     if (st && st.po) { p5.push('用神月破，这一处最虚，凡是要落在这上面的承诺，都要打个折。'); }
     if (st && st.kong) { p5.push('用神旬空，眼下空着，等填实才作数。'); }
     if (st && st.bian && st.bian.huiKe) { p5.push('用神回头受克，往后走容易被自己拖住，别把话说满。'); }
-    if (!p5.length) { p5.push('卦体上没有特别的冲、合、破、空，按上面的旺衰与动静看就行。'); }
+    if (!p5.length) { p5.push('用神这一处没有冲、合、破、空这些额外牵绊，按上面的旺衰与动静看就行。'); }
     items.push({ t: t5, p: p5.join('') });
 
     /* 六、落点 */
@@ -369,7 +394,8 @@
     var yi = [], bu = [];
     if (level === 'good' || level === 'lean') {
       yi.push('把话说定、把时间定下来');
-      yi.push('找那个生用神的动爻所代表的人或路子借力');
+      if (st && st.help) { yi.push('找那个生用神的动爻所代表的人或路子借力'); }
+      else { yi.push('先把用神的底气养起来：等月日扶它，或找到能替它说话的人'); }
       bu.push('反复犹疑、来回改口');
       bu.push('把还没落地的当成已经成了');
     } else if (level === 'flat') {
