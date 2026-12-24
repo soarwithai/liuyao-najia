@@ -298,6 +298,12 @@
       (plan.moving.length ? '　→　变卦 ' + ch.name + '（' + ch.gongName + '宫）' : ''), PAD, 14, '#6b655a', { y: y }));
     y += 22;
     parts.push(text(plan.yearGZ + '年 ' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时 · 旬空' + plan.kong.join(''), PAD, 13, '#9a938a', { y: y }));
+    y += 22;
+    wrapText('以下按卦理推演，仅供易学文化参考，不构成人生、投资、医疗等决策依据。', 11, INNER)
+      .forEach(function (ln) {
+        parts.push(text(ln, PAD, 11, '#9a938a', { y: y }));
+        y += 18;
+      });
     y += 26;
     parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
 
@@ -354,12 +360,9 @@
 
     y += 10;
     parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
-    y += 26;
-    wrapText('断语按《卜筮正宗》取用神、看日月旺衰与动变世应，为传统易学文化学习参考，不构成人生、投资、医疗决策依据。', 11, INNER)
-      .forEach(function (ln) {
-        parts.push(text(ln, PAD, 11, '#9a938a', { y: y }));
-        y += 20;
-      });
+    y += 24;
+    parts.push(text('断法：以《卜筮正宗》取用神，看日月旺衰与动变世应。', PAD, 11, '#9a938a', { y: y }));
+    y += 4;
 
     var H = y + 24;
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H +
@@ -505,6 +508,7 @@
     $$('.screen').forEach(function (el) {
       el.classList.toggle('active', el.id === 'screen-' + name);
     });
+    document.body.classList.toggle('on-result', name === 'result');
     window.scrollTo(0, 0);
   }
 

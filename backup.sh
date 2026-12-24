@@ -1,5 +1,5 @@
 #!/bin/bash
-# 一键备份并发布：提交当前改动并推送到 GitHub，Pages 自动更新
+# 一键备份并发布：本地提交，再推到 GitHub（直连不通时走 API 发布），Pages 自动更新
 set -e
 cd "$(dirname "$0")"
 
@@ -16,13 +16,17 @@ fi
 git add -A
 git commit -m "$MSG"
 
-# 令牌只从本仓库的凭据文件读取，不写进提交内容，也不打印出来
 CRED=".git/git-credentials"
 if [ -f "$CRED" ]; then
   TOKEN=$(sed 's|.*:\(ghp_[^@]*\)@.*|\1|' "$CRED")
-  git push "https://soarwithai:${TOKEN}@github.com/soarwithai/liuyao-najia.git" HEAD:main
+  if git push "https://soarwithai:${TOKEN}@github.com/soarwithai/liuyao-najia.git" HEAD:main 2>/dev/null; then
+    echo "已备份：$MSG"
+    exit 0
+  fi
+  echo "直连 github.com 不通，改用 API 发布……"
+  python3 publish.py "$MSG"
+  echo "已备份：$MSG"
 else
   git push origin HEAD:main
+  echo "已备份：$MSG"
 fi
-
-echo "已备份：$MSG"

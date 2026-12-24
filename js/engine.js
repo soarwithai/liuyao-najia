@@ -244,7 +244,8 @@
       yzhi = yong.item.zhi; ywx = yong.item.wx;
       st = situation(plan, {
         pos: yong.host.pos, zhi: yong.item.zhi, wx: yong.item.wx,
-        kong: false, po: ZG.chongOf(yong.item.zhi) === plan.yueZhi,
+        kong: plan.kong.indexOf(yong.item.zhi) >= 0,
+        po: ZG.chongOf(yong.item.zhi) === plan.yueZhi,
         dayChong: ZG.chongOf(yong.item.zhi) === plan.dayZhi,
         moving: false, bian: null
       });
@@ -322,11 +323,11 @@
         else { p3 += '与它不生不克，只是换了个位置。'; }
       }
       if (st && st.hurt) {
-        p3 += '另有' + st.hurters.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
-          '发动来克它，是明摆着的阻力。';
+        p3 += '其中' + st.hurters.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+          '这一处发动来克它，是明摆着的阻力。';
       }
       if (st && st.help) {
-        p3 += st.helpers.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+        p3 += '其中' + st.helpers.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
           '发动生它，是帮手。';
       }
       if (st && st.drain) {

@@ -630,3 +630,15 @@ body.no-scroll { overflow: hidden; }
   .cell .lq { font-size: 11px; }
   .coin { width: 76px; height: 76px; }
 }
+
+/* 结果页顶部免责与页脚替换 */
+.res-disc {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #7a7266;
+  background: #f1ece1;
+  border-radius: 10px;
+}
+body.on-result .disclaimer { display: none; }
