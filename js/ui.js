@@ -1,0 +1,589 @@
+/* 纳甲六爻 · 界面与交互 */
+(function () {
+  var ZG = window.ZG;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  var GUIDE_KEY = 'najia_liuyao_guide_seen_v1';
+  var CAT_ORDER = ['ce', 'cw', 'lo', 'he', 'ho', 'ch', 'no'];
+
+  var state = {
+    catKey: 'ce',
+    coins: ['bei', 'bei', 'bei'],
+    values: [],
+    result: null,
+    date: null
+  };
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* ---------------- 类别 ---------------- */
+  function renderCats() {
+    var row = $('#cat-row');
+    row.innerHTML = CAT_ORDER.map(function (k) {
+      var c = ZG.catOf(k);
+      return '<button type="button" class="cat-chip' + (state.catKey === k ? ' on' : '') +
+        '" data-cat="' + k + '">' + esc(c.n) + '</button>';
+    }).join('');
+    $$('#cat-row .cat-chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.catKey = b.getAttribute('data-cat');
+        renderCats();
+      });
+    });
+    var cat = ZG.catOf(state.catKey);
+    $('#cat-note').textContent = cat.brief + '——' + cat.says;
+  }
+
+  /* ---------------- 时间 ---------------- */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function hourBucket(h) {
+    if (h === 23) { return 23; }
+    return h - (h % 2 === 1 ? 1 : 0);
+  }
+  function setTimeNow() {
+    var d = new Date();
+    $('#in-date').value = todayStr();
+    var h = d.getHours();
+    var opt = hourBucket(h);
+    var sel = $('#in-hour');
+    var found = false;
+    $$('option', sel).forEach(function (o) { if (parseInt(o.value, 10) === opt) { found = true; } });
+    sel.value = String(found ? opt : 0);
+    updateTimeLabel();
+  }
+  function readDate() {
+    var v = $('#in-date').value || todayStr();
+    var p = v.split('-');
+    var y = parseInt(p[0], 10), m = parseInt(p[1], 10), d = parseInt(p[2], 10);
+    var h = parseInt($('#in-hour').value, 10) || 0;
+    return { y: y, m: m, d: d, h: h };
+  }
+  function updateTimeLabel() {
+    var d = readDate();
+    var dayIdx = ZG.dayIndex(d.y, d.m, d.d);
+    var isNow = $('#in-date').value === todayStr();
+    $('#time-label').textContent = (isNow ? '今天 ' : d.y + '年' + d.m + '月' + d.d + '日 ') +
+      ZG.ganzhiName(dayIdx) + '日 ' + ZG.ZHI[ZG.hourZhiIdx(d.h)] + '时';
+  }
+
+  /* ---------------- 手摇 ---------------- */
+  function renderCoins() {
+    $$('#coins .coin').forEach(function (b, i) {
+      var zi = state.coins[i] === 'zi';
+      b.classList.toggle('zi', zi);
+      $('.coin-face', b).textContent = zi ? '字' : '背';
+      $('.coin-sub', b).textContent = zi ? '点一下变背' : '点一下变字';
+    });
+    var n = state.values.length + 1;
+    $('#cast-n').textContent = n > 6 ? 6 : n;
+  }
+
+  function renderMini() {
+    var box = $('#mini-hex');
+    if (!state.values.length) {
+      box.innerHTML = '<span class="empty">还没摇</span>';
+      $('#mini-hint').textContent = '第一次摇出来的在最下面，依次往上叠。';
+      return;
+    }
+    box.innerHTML = state.values.map(function (v, i) {
+      var m = ZG.VALUE_META[v];
+      return '<div class="mrow"><span>' + ZG.POS[i] + '</span>' +
+        yaoHtml(!m.yin, m.moving, false) +
+        '<span>' + v + ' ' + m.name + (m.moving ? ' · 会变' : '') + '</span></div>';
+    }).join('');
+    $('#mini-hint').textContent = '已摇 ' + state.values.length + ' 次，还差 ' + (6 - state.values.length) + ' 次。';
+  }
+
+  function yaoHtml(isYang, moving, dim) {
+    var cls = 'yao ' + (isYang ? 'yang' : 'yin') + (moving ? ' moving' : '') + (dim ? ' dim' : '');
+    return '<span class="' + cls + '"><i></i><i></i></span>';
+  }
+
+  function commitCast() {
+    if (state.values.length >= 6) { return; }
+    var back = 0;
+    state.coins.forEach(function (c) { if (c === 'bei') { back++; } });
+    var value = back === 3 ? 9 : back === 2 ? 8 : back === 1 ? 7 : 6;
+    state.values.push(value);
+    state.coins = ['bei', 'bei', 'bei'];
+    $('#cast-nudge').hidden = true;
+    renderCoins();
+    renderMini();
+    if (state.values.length === 6) {
+      finish();
+    }
+  }
+
+  function autoCast() {
+    state.values = [];
+    var seq = [], i;
+    for (i = 0; i < 6; i++) { seq.push(ZG.toss().value); }
+    var k = 0;
+    renderMini();
+    var timer = setInterval(function () {
+      state.values.push(seq[k]);
+      k++;
+      renderCoins();
+      renderMini();
+      if (k === 6) {
+        clearInterval(timer);
+        setTimeout(finish, 260);
+      }
+    }, 110);
+  }
+
+  function finish() {
+    state.date = readDate();
+    state.result = ZG.build({ values: state.values.slice(0), date: state.date, catKey: state.catKey });
+    renderResult();
+    switchScreen('result');
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------------- 结果页 ---------------- */
+  function esc2(s) { return esc(s); }
+
+  function renderResult() {
+    var plan = state.result;
+    var a = plan.analysis;
+    var h = plan.primary, ch = plan.changed;
+    var shiName = ['本宫卦', '一世卦', '二世卦', '三世卦', '四世卦', '五世卦', '游魂卦', '归魂卦'][h.shiNo];
+
+    var marks = [];
+    marks.push(h.gongName + '宫 · ' + h.gongWx);
+    marks.push(shiName);
+    if (h.chong) { marks.push('六冲卦'); }
+    if (h.he) { marks.push('六合卦'); }
+    marks.push(a.levelText);
+
+    var html = '';
+    html += '<div class="res-head">' +
+      '<p class="res-name">' + esc(h.name) + '</p>' +
+      '<p class="res-sub">' + marks.join(' · ') + '</p>' +
+      '<p class="res-sub">' + plan.yearGZ + '年 ' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时' +
+      ' · 旬空 ' + plan.kong.join('') +
+      (plan.moving.length ? ' · 动 ' + plan.moving.map(function (i) { return ZG.POS[i]; }).join('、') : ' · 六爻安静') +
+      '</p>' +
+      (plan.moving.length ? '<p class="res-sub">变卦：' + esc(ch.name) + '（' + ch.gongName + '宫）</p>' : '') +
+      '<div class="marks">' + a.marks.map(function (m) {
+        var hot = /破|空|冲|伏/.test(m);
+        return '<span class="mark' + (hot ? ' hot' : '') + '">' + esc(m) + '</span>';
+      }).join('') + '</div>' +
+      '</div>';
+
+    html += '<div class="pan">' +
+      '<div class="pan-title"><span>六神</span><span>本卦 ' + esc(h.name) +
+      (plan.moving.length ? ' → ' + esc(ch.name) : '') + '</span></div>';
+
+    var ysIdx = -1;
+    if (a.yong.kind === 'line') { ysIdx = a.yong.line.pos; }
+    else if (a.yong.kind === 'fu') { ysIdx = a.yong.host.pos; }
+
+    for (var i = 5; i >= 0; i--) {
+      var l = plan.lines[i];
+      var isYs = (i === ysIdx);
+      html += '<div class="pan-row' + (isYs ? ' ys' : '') + '">' +
+        '<div class="shen">' + l.shen + '</div>' +
+        '<div class="cell">' +
+        '<span class="lq">' + l.lq + '</span>' +
+        yaoHtml(l.yang, l.moving, false) +
+        '<span class="zhi">' + l.zhi + ZG.ZHI_WX[l.zhi] + '</span>' +
+        (l.kong ? '<span class="tag">空</span>' : '') +
+        (l.po ? '<span class="tag">破</span>' : '') +
+        '<span class="dot">' + (l.moving ? ZG.VALUE_META[l.yang ? 9 : 6].mark : '') + '</span>' +
+        '</div>' +
+        '<div class="cell bian">' + (l.bian ?
+          '<span class="lq">' + l.bian.lq + '</span>' +
+          yaoHtml(!l.yang, false, true) +
+          '<span class="zhi">' + l.bian.zhi + ZG.ZHI_WX[l.bian.zhi] + '</span>' : '') +
+        '</div>' +
+        '<div class="shiying">' + (l.shi ? '世' : (l.ying ? '应' : '')) + '</div>' +
+        '</div>';
+      if (l.fu && l.fu.length) {
+        html += '<div class="fu-line">伏　' + l.fu.map(function (f) {
+          return f.lq + ' ' + f.gan + f.zhi + f.wx;
+        }).join('　') + '</div>';
+      }
+    }
+
+    html += '<p class="pan-foot">点出用神：' +
+      (a.yongLq === '世' ? '世爻（代表你自己）' : a.yongLq + '（' + a.yongRole + '）') +
+      (a.yong.kind === 'fu' ? '　—　不上卦，伏于' + a.yong.host.posName + '之下' : '') +
+      (a.yong.kind === 'none' ? '　—　本卦未见' : '') +
+      '</p>';
+    html += '</div>';
+
+    html += '<div class="duan">' +
+      a.items.map(function (it) {
+        return '<div class="duan-item"><p class="duan-t">' + esc(it.t) + '</p>' +
+          '<p class="duan-p">' + esc(it.p) + '</p></div>';
+      }).join('') +
+      '<div class="yiji">' +
+      '<div><h5>宜</h5><ul>' + a.yi.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h5>不宜</h5><ul>' + a.bu.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '</div></div>';
+
+    html += '<details class="fold"><summary>这一盘是怎么排出来的</summary><div class="fold-body">' +
+      '<p><b>八宫与世应。</b>六十四卦按京房八宫排：乾、坎、艮、震、巽、离、坤、兑各有八卦，本宫卦世在六爻，一世卦世在初爻，依次到五世，再加游魂（世在四爻）与归魂（世在三爻）。应与世相隔三位。世代表求测人自己，应代表对方或所问之事。</p>' +
+      '<p><b>纳甲。</b>乾纳甲壬、坤纳乙癸，震纳庚、巽纳辛、坎纳戊、离纳己、艮纳丙、兑纳丁。下卦取内三爻、上卦取外三爻，得每一爻的干支。干支定五行，五行与卦宫五行相比，定出六亲。</p>' +
+      '<p><b>六亲。</b>生我者父母，我生者子孙，克我者官鬼，我克者妻财，同我者兄弟。卦宫五行为「我」。</p>' +
+      '<p><b>日月与旬空。</b>月建按节气定，日辰按干支推。爻与月建相冲为月破，落入当日旬空为旬空。日辰冲爻为暗动或日破，要看该爻旺衰。</p>' +
+      '<p><b>动变。</b>老阳（三背，9）变阴，老阴（三字，6）变阳，变出的那一爻再看六亲与五行，便有回头生、回头克、化进、化退、化空、化墓这些说法。</p>' +
+      '<p><b>取用。</b>问财看妻财，问功名看官鬼，问文书看父母，问病看官鬼与子孙；不分类别则以世爻为我、应爻为彼。用神不上卦时，取本宫纯卦同位的六亲作伏神。</p>' +
+      '</div></details>';
+
+    html += '<details class="fold"><summary>关于这份断语</summary><div class="fold-body">' +
+      '<p>断语是把上面这些规则翻成白话，按《卜筮正宗》的路数取用神、看旺衰、看动变、看世应，给一个落点与宜忌。它不替你决定，也不给分数。</p>' +
+      '<p>同一件事在不同时间起卦，日月不同，结论会不一样，这是正常的。想更贴合自己的情形，可以保存结果图，把图和你要问的具体事一起发给大语言模型再展开。</p>' +
+      '<p>本工具为传统易学文化学习参考，不构成人生、投资、医疗等任何决策依据。</p>' +
+      '</div></details>';
+
+    $('#result-body').innerHTML = html;
+  }
+
+  /* ---------------- 保存结果图 ---------------- */
+  var shotState = { canvas: null, name: '' };
+
+  function wrapText(str, fontSize, maxWidth) {
+    var per = Math.max(1, Math.floor(maxWidth / fontSize));
+    var NO_HEAD = '，。、；：？！）」』】”’％%';
+    var out = [], i = 0;
+    while (i < str.length) {
+      var line = str.slice(i, i + per);
+      i += per;
+      while (i < str.length && NO_HEAD.indexOf(str.charAt(i)) >= 0) { line += str.charAt(i); i++; }
+      out.push(line);
+    }
+    return out;
+  }
+
+  function buildShotSvg() {
+    var plan = state.result, a = plan.analysis, h = plan.primary, ch = plan.changed;
+    var W = 750, PAD = 44, INNER = W - PAD * 2;
+    var parts = [], y = 0;
+    function text(str, x, size, color, opts) {
+      opts = opts || {};
+      return '<text x="' + x + '" y="' + opts.y + '" font-size="' + size + '" fill="' + color +
+        '" font-family="-apple-system,PingFang SC,Microsoft YaHei,sans-serif"' +
+        (opts.weight ? ' font-weight="' + opts.weight + '"' : '') +
+        (opts.anchor ? ' text-anchor="' + opts.anchor + '"' : '') + '>' + esc2(str) + '</text>';
+    }
+    function line(x1, y1, x2, y2, color) {
+      return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 +
+        '" stroke="' + color + '" stroke-width="1"/>';
+    }
+    function yaoSvg(cx, cy, isYang, moving) {
+      var w = 64, hgt = 7, col = moving ? '#b03a2e' : '#2c2a26';
+      if (isYang) { return '<rect x="' + (cx - w / 2) + '" y="' + (cy - hgt / 2) + '" width="' + w + '" height="' + hgt + '" rx="2" fill="' + col + '"/>'; }
+      var seg = 27;
+      return '<rect x="' + (cx - w / 2) + '" y="' + (cy - hgt / 2) + '" width="' + seg + '" height="' + hgt + '" rx="2" fill="' + col + '"/>' +
+        '<rect x="' + (cx + w / 2 - seg) + '" y="' + (cy - hgt / 2) + '" width="' + seg + '" height="' + hgt + '" rx="2" fill="' + col + '"/>';
+    }
+
+    /* 标题 */
+    y = 62;
+    parts.push(text('纳甲六爻 · 起卦结果', PAD, 15, '#a8823c', { y: y, spacing: 1 }));
+    y += 38;
+    parts.push(text(h.name, PAD, 34, '#2c2a26', { y: y, weight: 600 }));
+    y += 26;
+    parts.push(text(h.gongName + '宫 · ' + ['本宫卦', '一世卦', '二世卦', '三世卦', '四世卦', '五世卦', '游魂卦', '归魂卦'][h.shiNo] +
+      (h.chong ? ' · 六冲卦' : '') + (h.he ? ' · 六合卦' : '') +
+      (plan.moving.length ? '　→　变卦 ' + ch.name + '（' + ch.gongName + '宫）' : ''), PAD, 14, '#6b655a', { y: y }));
+    y += 22;
+    parts.push(text(plan.yearGZ + '年 ' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时 · 旬空' + plan.kong.join(''), PAD, 13, '#9a938a', { y: y }));
+    y += 26;
+    parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
+
+    /* 排盘表 */
+    var colShen = PAD + 4, colBen = PAD + 62, colShi = PAD + 330, colBian = PAD + 360;
+    y += 22;
+    parts.push(text('六神', colShen, 11, '#9a938a', { y: y }));
+    parts.push(text('本卦 ' + h.name, colBen, 11, '#9a938a', { y: y }));
+    parts.push(text('变卦', colBian, 11, '#9a938a', { y: y }));
+    y += 8;
+
+    for (var i = 5; i >= 0; i--) {
+      var l = plan.lines[i];
+      y += 30;
+      parts.push(text(l.shen, colShen, 12, '#9a938a', { y: y }));
+      parts.push(text(l.lq, colBen, 12, '#7d6a49', { y: y }));
+      parts.push(yaoSvg(colBen + 108, y - 4, l.yang, l.moving));
+      parts.push(text(l.zhi + ZG.ZHI_WX[l.zhi], colBen + 150, 13, '#2c2a26', { y: y }));
+      if (l.shi || l.ying) {
+        parts.push(text(l.shi ? '世' : '应', colShi, 13, '#8a6a30', { y: y }));
+      }
+      if (l.bian) {
+        parts.push(text(l.bian.lq, colBian, 12, '#9a8f7c', { y: y }));
+        parts.push(yaoSvg(colBian + 108, y - 4, !l.yang, false));
+        parts.push(text(l.bian.zhi + ZG.ZHI_WX[l.bian.zhi], colBian + 150, 13, '#6b655a', { y: y }));
+      }
+      if (l.fu && l.fu.length) {
+        y += 18;
+        parts.push(text('伏 ' + l.fu.map(function (f) { return f.lq + ' ' + f.zhi + f.wx; }).join('　'), colBen, 11, '#a4885c', { y: y }));
+      }
+    }
+    y += 26;
+    parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
+
+    /* 断语要点 */
+    y += 26;
+    parts.push(text('这一卦怎么说', PAD, 13, '#8a6a30', { y: y, weight: 600 }));
+    y += 24;
+    var brief = [
+      '用神：' + a.yongBrief
+    ];
+    brief.push(a.levelText + '。' + a.verdict);
+    brief.push('宜：' + a.yi.slice(0, 2).join('；') + '。');
+    brief.push('不宜：' + a.bu.slice(0, 2).join('；') + '。');
+
+    brief.forEach(function (para, idx) {
+      var size = idx === 0 ? 14 : 14;
+      wrapText(para, size, INNER).forEach(function (ln) {
+        parts.push(text(ln, PAD, size, idx === 0 ? '#2c2a26' : '#3f3a32', { y: y }));
+        y += 26;
+      });
+      y += 4;
+    });
+
+    y += 10;
+    parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
+    y += 26;
+    wrapText('断语按《卜筮正宗》取用神、看日月旺衰与动变世应，为传统易学文化学习参考，不构成人生、投资、医疗决策依据。', 11, INNER)
+      .forEach(function (ln) {
+        parts.push(text(ln, PAD, 11, '#9a938a', { y: y }));
+        y += 20;
+      });
+
+    var H = y + 24;
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H +
+      '" viewBox="0 0 ' + W + ' ' + H + '"><rect width="' + W + '" height="' + H + '" fill="#fffdf8"/>' +
+      parts.join('') + '</svg>';
+    return { svg: svg, w: W, h: H };
+  }
+
+  function renderShotCanvas(cb) {
+    var built = buildShotSvg();
+    var img = new Image();
+    img.onload = function () {
+      var scale = 2;
+      var canvas = document.createElement('canvas');
+      canvas.width = built.w * scale;
+      canvas.height = built.h * scale;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      cb(canvas);
+    };
+    img.onerror = function () { cb(null); };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(built.svg);
+  }
+
+  function pdfFromJpeg(jpeg, w, h) {
+    function bytesOf(str) {
+      var a = new Uint8Array(str.length);
+      for (var i = 0; i < str.length; i++) { a[i] = str.charCodeAt(i) & 0xff; }
+      return a;
+    }
+    var PW = 595.28, PH = 841.89;
+    var ih = h * PW / w;
+    var pages = Math.max(1, Math.ceil(ih / PH));
+    var kids = [], k;
+    for (k = 0; k < pages; k++) { kids.push((4 + k) + ' 0 R'); }
+    var bodies = [];
+    function add(body, stream) { bodies.push({ body: body, stream: stream }); }
+    add('<< /Type /Catalog /Pages 2 0 R >>');
+    add('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + pages + ' >>');
+    add('<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h +
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>', jpeg);
+    for (k = 0; k < pages; k++) {
+      var phk = Math.round(Math.min(PH, ih - k * PH) * 100) / 100;
+      add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + phk + ']' +
+        ' /Resources << /XObject << /Im0 3 0 R >> >> /Contents ' + (4 + pages + k) + ' 0 R >>');
+    }
+    for (k = 0; k < pages; k++) {
+      var ph = Math.round(Math.min(PH, ih - k * PH) * 100) / 100;
+      var shift = Math.round((k * PH + ph - ih) * 100) / 100;
+      var content = 'q 0 0 ' + PW + ' ' + ph + ' re W n 1 0 0 1 0 ' + shift +
+        ' cm ' + PW + ' 0 0 ' + Math.round(ih * 100) / 100 + ' 0 0 cm /Im0 Do Q';
+      add('<< /Length ' + content.length + ' >>', bytesOf(content));
+    }
+    var total = bodies.length;
+    var offs = [0], len = 0, chunks = [];
+    function put(x) { chunks.push(x); len += x.length; }
+    put(bytesOf('%PDF-1.4\n'));
+    for (var n = 1; n <= total; n++) {
+      offs[n] = len;
+      var b = bodies[n - 1];
+      put(bytesOf(n + ' 0 obj\n' + b.body + '\n'));
+      if (b.stream) { put(bytesOf('stream\n')); put(b.stream); put(bytesOf('\nendstream\n')); }
+      put(bytesOf('endobj\n'));
+    }
+    var xref = len;
+    var table = 'xref\n0 ' + (total + 1) + '\n0000000000 65535 f \n';
+    for (var i = 1; i <= total; i++) { table += ('0000000000' + offs[i]).slice(-10) + ' 00000 n \n'; }
+    put(bytesOf(table + 'trailer\n<< /Size ' + (total + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n'));
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  function jpegBytesOf(canvas) {
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    var bin = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { out[i] = bin.charCodeAt(i); }
+    return out;
+  }
+
+  function download(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function openShot() {
+    if (!shotState.canvas) { return; }
+    var shot = $('#shot');
+    $('#shot-img').src = shotState.dataUrl;
+    shot.classList.add('show');
+    shot.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('no-scroll');
+  }
+  function closeShot() {
+    var shot = $('#shot');
+    if (!shot) { return; }
+    shot.classList.remove('show');
+    shot.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('no-scroll');
+  }
+
+  function saveShot() {
+    if (!state.result) { return; }
+    var base = state.result.primary.name;
+    renderShotCanvas(function (canvas) {
+      if (!canvas) { return; }
+      shotState.canvas = canvas;
+      shotState.name = '纳甲六爻-' + base;
+      shotState.dataUrl = canvas.toDataURL('image/png');
+      openShot();
+    });
+  }
+
+  function shotPng() {
+    if (!shotState.canvas) { return; }
+    var c = shotState.canvas;
+    if (c.toBlob) {
+      c.toBlob(function (b) { if (b) { download(b, shotState.name + '.png'); } }, 'image/png');
+    } else {
+      download(new Blob([c.toDataURL('image/png')], { type: 'image/png' }), shotState.name + '.png');
+    }
+  }
+
+  function shotPdf() {
+    if (!shotState.canvas) { return; }
+    try {
+      download(pdfFromJpeg(jpegBytesOf(shotState.canvas), shotState.canvas.width, shotState.canvas.height),
+        shotState.name + '.pdf');
+    } catch (e) {
+      $('#shot-tip').textContent = '这个浏览器生成 PDF 失败，请改用「保存图片」。';
+    }
+  }
+
+  /* ---------------- 页面切换 ---------------- */
+  function switchScreen(name) {
+    $$('.screen').forEach(function (el) {
+      el.classList.toggle('active', el.id === 'screen-' + name);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function resetAll() {
+    closeShot();
+    state.values = [];
+    state.coins = ['bei', 'bei', 'bei'];
+    state.result = null;
+    renderCoins();
+    renderMini();
+    switchScreen('start');
+  }
+
+  function enterCast() {
+    state.values = [];
+    state.coins = ['bei', 'bei', 'bei'];
+    $('#cast-nudge').hidden = true;
+    renderCoins();
+    renderMini();
+    switchScreen('cast');
+  }
+
+  function markGuideSeen() {
+    try { localStorage.setItem(GUIDE_KEY, '1'); } catch (e) {}
+  }
+
+  /* ---------------- 初始化 ---------------- */
+  function init() {
+    renderCats();
+    setTimeNow();
+    renderCoins();
+    renderMini();
+
+    $('#in-date').addEventListener('change', updateTimeLabel);
+    $('#in-hour').addEventListener('change', updateTimeLabel);
+    $('#btn-time-now').addEventListener('click', function () {
+      setTimeNow();
+      $('#time-fold').open = false;
+    });
+
+    $('#entry-nothing');
+    $('#btn-hand').addEventListener('click', enterCast);
+    $('#btn-auto').addEventListener('click', autoCast);
+    $('#btn-open-guide').addEventListener('click', function () { switchScreen('guide'); });
+    $('#btn-guide-done').addEventListener('click', function () { markGuideSeen(); switchScreen('start'); });
+    $('#btn-guide-skip').addEventListener('click', function () { markGuideSeen(); switchScreen('start'); });
+
+    $$('#coins .coin').forEach(function (btn, i) {
+      btn.addEventListener('click', function () {
+        state.coins[i] = state.coins[i] === 'bei' ? 'zi' : 'bei';
+        renderCoins();
+      });
+    });
+    $('#btn-confirm').addEventListener('click', commitCast);
+    $('#btn-clear').addEventListener('click', function () {
+      state.coins = ['bei', 'bei', 'bei'];
+      renderCoins();
+    });
+    $('#btn-to-start').addEventListener('click', function () { switchScreen('start'); });
+
+    $('#btn-save').addEventListener('click', saveShot);
+    $('#btn-restart').addEventListener('click', resetAll);
+    $('#shot-close').addEventListener('click', closeShot);
+    $('#shot-png').addEventListener('click', shotPng);
+    $('#shot-pdf').addEventListener('click', shotPdf);
+
+    window.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') { return; }
+      if ($('#screen-cast').classList.contains('active')) { commitCast(); }
+    });
+
+    var seen = false;
+    try { seen = localStorage.getItem(GUIDE_KEY) === '1'; } catch (e) {}
+    switchScreen(seen ? 'start' : 'guide');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

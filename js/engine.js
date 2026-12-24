@@ -1,0 +1,440 @@
+/* 纳甲六爻引擎：摇卦、装卦、取用神、断卦
+ * 装卦规矩依《卜筮正宗》：八宫定卦、纳甲定支、宫五行取六亲、世应为纲、日月为权、动变为机。
+ */
+(function () {
+  var ZG = window.ZG = window.ZG || {};
+  var POS = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
+  ZG.POS = POS;
+
+  ZG.VALUE_META = {
+    9: { name: '老阳', moving: true, yin: false, mark: '○' },
+    8: { name: '少阴', moving: false, yin: true, mark: '' },
+    7: { name: '少阳', moving: false, yin: false, mark: '' },
+    6: { name: '老阴', moving: true, yin: true, mark: '×' }
+  };
+
+  /* 一次掷三枚：一背两面为字？这里按三枚各一半，背为 1、字为 0 */
+  ZG.toss = function () {
+    var back = 0;
+    for (var i = 0; i < 3; i++) { if (Math.random() < 0.5) { back++; } }
+    var value = back === 3 ? 9 : back === 2 ? 8 : back === 1 ? 7 : 6;
+    return { back: back, value: value };
+  };
+
+  /* ---------------- 起卦：把六个 6/7/8/9 装成一卦 ---------------- */
+  ZG.build = function (opts) {
+    var values = opts.values.slice(0);
+    var catKey = opts.catKey || 'no';
+    var d = opts.date;
+    var meta = ZG.VALUE_META;
+
+    var pLines = [], cLines = [], moving = [];
+    values.forEach(function (v, i) {
+      var m = meta[v];
+      var yang = m.yin ? 0 : 1;
+      pLines.push(yang);
+      cLines.push(m.moving ? (yang ? 0 : 1) : yang);
+      if (m.moving) { moving.push(i); }
+    });
+
+    var primary = ZG.hexByLines(pLines);
+    var changed = ZG.hexByLines(cLines);
+
+    /* 历法：月建、日辰、旬空、六神 */
+    var dayIdx = ZG.dayIndex(d.y, d.m, d.d);
+    var yueZhi = ZG.monthZhi(d.y, d.m, d.d);
+    var hourZhi = ZG.ZHI[ZG.hourZhiIdx(d.h)];
+    var hourGan = ZG.GAN[ZG.hourGanIdx(dayIdx % 10, ZG.hourZhiIdx(d.h))];
+    var kong = ZG.xunKong(dayIdx);
+    var ls = ZG.liuShenOf(dayIdx % 10);
+    var dayZhi = ZG.ZHI[dayIdx % 12];
+
+    var yueWx = ZG.ZHI_WX[yueZhi];
+
+    /* 装本卦六爻 */
+    var lines = [];
+    for (var i = 0; i < 6; i++) {
+      var gz = ZG.ganzhiOfLine(primary, i);
+      var wx = ZG.ZHI_WX[gz.zhi];
+      var isMoving = moving.indexOf(i) >= 0;
+      var bgz = ZG.ganzhiOfLine(changed, i);
+      lines.push({
+        pos: i,
+        posName: POS[i],
+        yang: primary.lines[i] === 1,
+        gan: gz.gan, zhi: gz.zhi, wx: wx,
+        lq: ZG.liuQin(primary.gongWx, gz.zhi),
+        shi: primary.shi === i + 1,
+        ying: primary.ying === i + 1,
+        moving: isMoving,
+        shen: ls[i],
+        kong: kong.indexOf(gz.zhi) >= 0,
+        po: ZG.chongOf(gz.zhi) === yueZhi,
+        dayChong: ZG.chongOf(gz.zhi) === dayZhi,
+        bian: isMoving ? {
+          gan: bgz.gan, zhi: bgz.zhi, wx: ZG.ZHI_WX[bgz.zhi],
+          lq: ZG.liuQin(primary.gongWx, bgz.zhi),
+          kong: kong.indexOf(bgz.zhi) >= 0
+        } : null
+      });
+    }
+
+    /* 伏神：本卦缺某一六亲，就取本宫纯卦同爻位的六亲补上 */
+    var have = {};
+    lines.forEach(function (l) { have[l.lq] = true; });
+    var pure = null;
+    for (var k = 0; k < ZG.HEX.length; k++) {
+      if (ZG.HEX[k].gongKey === primary.gongKey && ZG.HEX[k].shiNo === 0) { pure = ZG.HEX[k]; break; }
+    }
+    var fu = {};       // idx -> [{lq, gan, zhi, wx}]
+    ['父母', '兄弟', '子孙', '妻财', '官鬼'].forEach(function (lq) {
+      if (have[lq]) { return; }
+      for (var j = 0; j < 6; j++) {
+        var g = ZG.ganzhiOfLine(pure, j);
+        if (ZG.liuQin(pure.gongWx, g.zhi) === lq) {
+          if (!fu[j]) { fu[j] = []; }
+          fu[j].push({ lq: lq, gan: g.gan, zhi: g.zhi, wx: ZG.ZHI_WX[g.zhi] });
+          break;
+        }
+      }
+    });
+    lines.forEach(function (l) { l.fu = fu[l.pos] || null; });
+
+    var plan = {
+      values: values,
+      moving: moving,
+      primary: primary,
+      changed: changed,
+      lines: lines,
+      date: d,
+      dayIdx: dayIdx,
+      dayGZ: ZG.ganzhiName(dayIdx),
+      dayZhi: dayZhi,
+      yueZhi: yueZhi,
+      yueWx: yueWx,
+      yearGZ: ZG.ganzhiName(ZG.yearIndex(d.y, d.m, d.d)),
+      hourGZ: hourGan + hourZhi,
+      kong: kong,
+      catKey: catKey
+    };
+    plan.analysis = analyze(plan);
+    return plan;
+  };
+
+  /* ---------------- 取用神 ---------------- */
+  function pickYong(plan, lq) {
+    var cat = ZG.catOf(plan.catKey);
+    if (lq === '世') {
+      return { kind: 'line', line: lineBy(plan, 'shi'), lq: '世' };
+    }
+    var cands = plan.lines.filter(function (l) { return l.lq === lq; });
+    if (!cands.length) {
+      /* 不上卦，看伏神 */
+      for (var i = 0; i < plan.lines.length; i++) {
+        var f = plan.lines[i].fu;
+        if (f) {
+          for (var j = 0; j < f.length; j++) {
+            if (f[j].lq === lq) { return { kind: 'fu', host: plan.lines[i], item: f[j], lq: lq }; }
+          }
+        }
+      }
+      return { kind: 'none', lq: lq };
+    }
+    var best = cands[0], bestScore = -99;
+    cands.forEach(function (l) {
+      var s = 0;
+      if (l.shi) { s += 1; }
+      if (l.moving) { s += 2; }
+      if (l.zhi === plan.dayZhi) { s += 2; }
+      if (l.zhi === plan.yueZhi) { s += 2; }
+      if (s > bestScore) { bestScore = s; best = l; }
+    });
+    void cat;
+    return { kind: 'line', line: best, lq: lq, multi: cands.length };
+  }
+
+  function lineBy(plan, which) {
+    for (var i = 0; i < plan.lines.length; i++) {
+      if (which === 'shi' && plan.lines[i].shi) { return plan.lines[i]; }
+      if (which === 'ying' && plan.lines[i].ying) { return plan.lines[i]; }
+    }
+    return null;
+  }
+
+  /* 一个爻的处境：旺衰、日辰关系、动静、变爻吉凶 */
+  function situation(plan, line) {
+    if (!line) { return null; }
+    var st = {
+      line: line,
+      ws: ZG.wangShuai(plan.yueZhi, line.zhi),
+      daySame: line.zhi === plan.dayZhi,
+      daySheng: ZG.sheng(ZG.ZHI_WX[plan.dayZhi], line.wx),
+      dayKe: ZG.ke(ZG.ZHI_WX[plan.dayZhi], line.wx),
+      dayChong: line.dayChong,
+      kong: line.kong,
+      po: line.po,
+      moving: line.moving,
+      help: 0, hurt: 0,
+      helpers: [], hurters: []
+    };
+    /* 别的动爻对它的生克 */
+    plan.lines.forEach(function (o) {
+      if (!o.moving || o.pos === line.pos) { return; }
+      if (ZG.sheng(o.wx, line.wx)) { st.help += 1; st.helpers.push(o); }
+      if (ZG.ke(o.wx, line.wx)) { st.hurt += 1; st.hurters.push(o); }
+    });
+    /* 动而化出什么 */
+    if (line.moving && line.bian) {
+      var b = line.bian;
+      st.bian = {
+        zhi: b.zhi, wx: b.wx, lq: b.lq,
+        huiSheng: ZG.sheng(b.wx, line.wx),
+        huiKe: ZG.ke(b.wx, line.wx),
+        jin: ZG.jinOf(line.zhi) === b.zhi,
+        tui: ZG.tuiOf(line.zhi) === b.zhi,
+        kong: b.kong,
+        mu: ZG.muOf(line.wx) === b.zhi
+      };
+    }
+    return st;
+  }
+
+  function scoreOf(st) {
+    if (!st) { return 0; }
+    var s = 0;
+    s += { 旺: 2.5, 相: 1.5, 休: -0.5, 囚: -1.5, 死: -2.5 }[st.ws] || 0;
+    if (st.daySame) { s += 1.5; }
+    else if (st.daySheng) { s += 1; }
+    else if (st.dayKe) { s -= 1.5; }
+    if (st.dayChong) { s -= 1.2; }
+    if (st.kong) { s -= 1; }
+    if (st.po) { s -= 1.5; }
+    if (st.moving) { s += 0.8; }
+    if (st.bian) {
+      if (st.bian.huiSheng) { s += 1.5; }
+      if (st.bian.huiKe) { s -= 1.5; }
+      if (st.bian.jin) { s += 1; }
+      if (st.bian.tui) { s -= 1; }
+      if (st.bian.kong) { s -= 0.8; }
+      if (st.bian.mu) { s -= 0.5; }
+    }
+    s += Math.min(2, st.help * 0.8);
+    s -= Math.min(2.4, st.hurt * 0.8);
+    return Math.round(s * 10) / 10;
+  }
+
+  /* ---------------- 断卦：把卦况翻成人话 ---------------- */
+  function analyze(plan) {
+    var cat = ZG.catOf(plan.catKey);
+    var items = [];
+    var marks = [];
+
+    var mainDef = cat.ys[0];
+    var yong = pickYong(plan, mainDef.lq);
+    var st = null, yzhi = '', ywx = '';
+
+    if (yong.kind === 'line') {
+      st = situation(plan, yong.line);
+      yzhi = yong.line.zhi; ywx = yong.line.wx;
+      marks.push('用神 · ' + (mainDef.lq === '世' ? '世爻' : mainDef.lq));
+    } else if (yong.kind === 'fu') {
+      yzhi = yong.item.zhi; ywx = yong.item.wx;
+      st = situation(plan, {
+        pos: yong.host.pos, zhi: yong.item.zhi, wx: yong.item.wx,
+        kong: false, po: ZG.chongOf(yong.item.zhi) === plan.yueZhi,
+        dayChong: ZG.chongOf(yong.item.zhi) === plan.dayZhi,
+        moving: false, bian: null
+      });
+      st.host = yong.host;
+      marks.push('用神伏藏 · ' + mainDef.lq);
+    } else {
+      marks.push('用神未现 · ' + mainDef.lq);
+    }
+
+    /* 一、取用 */
+    var t1 = '问的什么，看哪一爻';
+    var p1 = cat.says + ' ';
+    if (yong.kind === 'line') {
+      p1 += (mainDef.lq === '世' ? '世爻在' + yong.line.posName : mainDef.lq + '在' + yong.line.posName) +
+        '（' + yong.line.zhi + ywx + '，' + yong.line.lq + '），' +
+        (yong.line.moving ? '这一爻自己发动' : '安静不动') + '。';
+      if (yong.multi > 1) {
+        p1 += '卦中' + mainDef.lq + '出现两处，这里取' + yong.line.posName + '那一处为主，另一处作对照。';
+      }
+    } else if (yong.kind === 'fu') {
+      p1 += mainDef.lq + '不上卦，伏在' + yong.host.posName + '（' + yong.host.zhi + yong.host.wx + '）之下——' +
+        '所问的东西眼下不摆在明面上，得费些周折才见。';
+    } else {
+      p1 += '这一卦里找不到' + mainDef.lq + '，先按世应和整体卦象看。';
+    }
+    items.push({ t: t1, p: p1 });
+
+    /* 二、旺衰：日月是权 */
+    var t2 = '现在的底气：月建与日辰';
+    var p2 = '';
+    if (st) {
+      var wsTxt = ZG.WS_TEXT[st.ws] || '';
+      p2 += '时下' + plan.yueZhi + '月，' + yzhi + ywx + '在月建上' + (st.ws === '旺' ? '当令' : '处于「' + st.ws + '」') +
+        '——' + wsTxt + '。';
+      p2 += '日辰是' + plan.dayGZ + '：' +
+        (st.daySame ? '与它同气，当天最得力。'
+          : st.daySheng ? '日辰生它，等于有人托着。'
+            : st.dayKe ? '日辰克它，当天受压制，办起来发紧。'
+              : st.dayChong ? '日辰冲它，会被冲动，事情要起变化。'
+                : '不生不克，平平。');
+      if (st.po) { p2 += '它又与月建相冲，是「月破」——这个月里最虚，事情容易卡在这一处。'; }
+      if (st.kong) { p2 += '它落在旬空里（' + plan.kong.join('、') + '空），眼下是虚位，要等出空才见落实。'; }
+    } else {
+      p2 += '时下' + plan.yueZhi + '月、日辰' + plan.dayGZ + '，日月只作背景，主要看世应。';
+    }
+    if (yong.kind === 'fu' && st && st.host) {
+      var host = st.host;
+      var hv = ZG.sheng(host.wx, ywx) ? 'show' : ZG.ke(host.wx, ywx) ? 'kill' : 'flat';
+      p2 += '压在它上面的是' + host.posName + '（' + host.lq + host.zhi + host.wx + '）：' +
+        (hv === 'show' ? '这一位生它，伏神有源头，肯使劲就现得出来。'
+          : hv === 'kill' ? '这一位克它，上头顶着一块石头，得等这段日子过去才见。'
+            : '这一位与它不生不克，只是挡着，时候到了自然出来。');
+    }
+    items.push({ t: t2, p: p2 });
+
+    /* 三、动与变 */
+    var t3 = '有没有在动，动了往哪走';
+    var p3 = '';
+    if (!plan.moving.length) {
+      p3 = '六爻安静，没有一处发动：事情现在还是原样，没有明显的推力，也没有明显的阻拦。静卦宜守，等外面有动静再定。';
+    } else {
+      var names = plan.moving.map(function (i) { return POS[i]; }).join('、');
+      p3 = '这一卦动的是' + names + '。';
+      if (st && st.moving) { p3 += '用神自己也动，说明这件事正在往前走，不是干等的事。'; }
+      if (st && st.bian) {
+        var b = st.bian;
+        p3 += '它化出' + b.zhi + b.wx + '（' + b.lq + '）：';
+        if (b.huiSheng) { p3 += '回头生它，越走越有靠，是好事。'; }
+        else if (b.huiKe) { p3 += '回头克它，等于自己给自己添阻，往后走会反被拖住。'; }
+        else if (b.jin) { p3 += '同气顺进，是进神，势头往上。'; }
+        else if (b.tui) { p3 += '同气倒退，是退神，势头往下。'; }
+        else if (b.kong) { p3 += '化出来的这一位落空，事情容易说得多、落得少。'; }
+        else if (b.mu) { p3 += '化入墓库，力量收进去了，宜缓不宜急。'; }
+        else { p3 += '与它不生不克，只是换了个位置。'; }
+      }
+      if (st && st.hurt) {
+        p3 += '另有' + st.hurters.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+          '发动来克它，是明摆着的阻力。';
+      }
+      if (st && st.help) {
+        p3 += st.helpers.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+          '发动生它，是帮手。';
+      }
+    }
+    items.push({ t: t3, p: p3 });
+
+    /* 四、世应：我与彼 */
+    var t4 = '你与对方：世爻与应爻';
+    var shi = lineBy(plan, 'shi'), ying = lineBy(plan, 'ying');
+    var p4 = '世爻（代表你自己）在' + shi.posName + '，' + shi.zhi + shi.wx + '，' + shi.lq + '，' +
+      (shi.moving ? '发动' : '安静') + '；应爻（代表对方或这件事）在' + ying.posName + '，' +
+      ying.zhi + ying.wx + '，' + ying.lq + '，' + (ying.moving ? '发动' : '安静') + '。';
+    if (ZG.sheng(ying.wx, shi.wx)) { p4 += '应生世：对方来就你，事情往你这边靠。'; }
+    else if (ZG.sheng(shi.wx, ying.wx)) { p4 += '世生应：是你在往对方身上使劲，出力多，收成慢。'; }
+    else if (ZG.ke(shi.wx, ying.wx)) { p4 += '世克应：你压得住局面，主动权在你手上。'; }
+    else if (ZG.ke(ying.wx, shi.wx)) { p4 += '应克世：对方压着你，硬顶不划算。'; }
+    else { p4 += '世应同气：彼此分量差不多，谁也不压谁。'; }
+    items.push({ t: t4, p: p4 });
+
+    /* 五、卦体与关键格局 */
+    var t5 = '卦体上还要留意的几处';
+    var p5 = [];
+    if (plan.primary.chong) { p5.push('这是六冲卦：起得快、散得也快，宜早定，不宜久拖。'); }
+    if (plan.primary.he) { p5.push('这是六合卦：容易黏在一起，谈得拢，也容易拖着不落地。'); }
+    if (yong.kind === 'fu') { p5.push('用神伏藏，事情要拐个弯才现，急不来。'); }
+    if (st && st.po) { p5.push('用神月破，这一处最虚，凡是要落在这上面的承诺，都要打个折。'); }
+    if (st && st.kong) { p5.push('用神旬空，眼下空着，等填实才作数。'); }
+    if (st && st.bian && st.bian.huiKe) { p5.push('用神回头受克，往后走容易被自己拖住，别把话说满。'); }
+    if (!p5.length) { p5.push('卦体上没有特别的冲、合、破、空，按上面的旺衰与动静看就行。'); }
+    items.push({ t: t5, p: p5.join('') });
+
+    /* 六、落点 */
+    var score = scoreOf(st);
+    var level = score >= 2.5 ? 'good' : score >= 0.8 ? 'lean' : score > -0.8 ? 'flat' : score > -2.5 ? 'leanBad' : 'bad';
+    var levelText = { good: '眼下偏顺', lean: '偏顺，但要费些力', flat: '平，宜守成观望', leanBad: '偏阻，宜缓一缓', bad: '眼下吃力，宜退一步' }[level];
+
+    var verdict = {
+      good: '这件事有成的底子，当下正是往前推的时候，拖久了反而生变。',
+      lean: '方向没错，但中间要费些周折，先把该补的补齐，再往前推。',
+      flat: '现在看不出明显的推力，也没有明显的阻拦，宜把手上守稳，等外面有动静。',
+      leanBad: '眼前偏紧，硬推容易消耗自己，先收一收，把漏洞补上再谈进。',
+      bad: '这一卦力气不在你这边，勉强撑会伤本，退一步反而留有余地。'
+    }[level];
+
+    var yi = [], bu = [];
+    if (level === 'good' || level === 'lean') {
+      yi.push('把话说定、把时间定下来');
+      yi.push('找那个生用神的动爻所代表的人或路子借力');
+      bu.push('反复犹疑、来回改口');
+      bu.push('把还没落地的当成已经成了');
+    } else if (level === 'flat') {
+      yi.push('守住现有的，别加码');
+      yi.push('把细节和退路先想清楚');
+      bu.push('急着拍板');
+      bu.push('在消息不明的时候下重注');
+    } else {
+      yi.push('先停一停，把损失止在一个能承受的地方');
+      yi.push('回头补关系、补手续、补漏洞');
+      bu.push('硬推、加投入、赌一口气');
+      bu.push('在气头上做决定');
+    }
+    if (st && st.kong) { yi.push('等出空之后再落定'); }
+    if (st && st.po) { bu.push('这个月里硬碰硬'); }
+    if (yong.kind === 'fu') { yi.push('多问一句、多走一步，别等对方上门'); }
+
+    items.push({ t: '落点', p: verdict });
+
+    /* 盘面上要点出来的小标签 */
+    marks.push(plan.yueZhi + '月 · ' + plan.dayGZ + '日');
+    marks.push('旬空 ' + plan.kong.join(''));
+    if (plan.primary.chong) { marks.push('六冲'); }
+    if (plan.primary.he) { marks.push('六合'); }
+    if (st && st.po) { marks.push('月破'); }
+    if (st && st.kong) { marks.push('旬空'); }
+
+    /* 一句话说清用神的位置与底气，页面与结果图共用 */
+    var yongBrief = '';
+    if (yong.kind === 'line') {
+      yongBrief = (mainDef.lq === '世' ? '世爻' : mainDef.lq) + ' ' + yzhi + ywx + ' 在' + yong.line.posName;
+      if (st) {
+        yongBrief += '，' + plan.yueZhi + '月「' + st.ws + '」';
+        if (st.daySame) { yongBrief += '，日辰同气'; }
+        else if (st.daySheng) { yongBrief += '，日辰生它'; }
+        else if (st.dayKe) { yongBrief += '，日辰克它'; }
+        else if (st.dayChong) { yongBrief += '，日辰冲它'; }
+        if (st.kong) { yongBrief += '，旬空'; }
+        if (st.po) { yongBrief += '，月破'; }
+        if (yong.line.moving) { yongBrief += '，发动'; }
+      }
+    } else if (yong.kind === 'fu') {
+      yongBrief = mainDef.lq + ' ' + yzhi + ywx + '，不上卦，伏于' + yong.host.posName + '之下';
+    } else {
+      yongBrief = mainDef.lq + '，本卦未见';
+    }
+
+    return {
+      cat: cat,
+      yongBrief: yongBrief,
+      yongLq: mainDef.lq,
+      yongRole: mainDef.role,
+      yong: yong,
+      st: st,
+      score: score,
+      level: level,
+      levelText: levelText,
+      verdict: verdict,
+      items: items,
+      yi: yi,
+      bu: bu,
+      marks: marks
+    };
+  }
+
+  ZG.analyze = analyze;
+  ZG.situationOf = situation;
+})();

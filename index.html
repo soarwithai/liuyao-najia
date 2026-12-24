@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f4ed">
+<meta name="description" content="纳甲六爻排盘与断卦工具：手摇三枚铜钱或电子起卦，按《卜筮正宗》装卦，排八宫世应、纳甲六亲、六神、旬空月破、动变，给出白话断语。">
+<title>纳甲六爻 · 卜筮正宗</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232c2a26'/%3E%3Crect x='14' y='18' width='36' height='6' rx='2' fill='%23f7f4ed'/%3E%3Crect x='14' y='30' width='15' height='6' rx='2' fill='%23f7f4ed'/%3E%3Crect x='35' y='30' width='15' height='6' rx='2' fill='%23f7f4ed'/%3E%3Crect x='14' y='42' width='36' height='6' rx='2' fill='%23b03a2e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>纳甲六爻</h1>
+</header>
+
+<main>
+
+  <!-- ============ 〇、第一次使用须知 ============ -->
+  <section class="screen" id="screen-guide">
+    <div class="card howto-card">
+      <p class="sec-title">第一次用，看这三步</p>
+      <ol class="howto-list">
+        <li><b>把问题说成一句话。</b>一次只问一件，比如「这份工作要不要接」「这笔钱投不投」。别问「我今年运气如何」这种没有落点的话。</li>
+        <li><b>选一个类别。</b>事业、财运、感情、健康、家宅、抉择，选哪一类，断语就按那一类的话来说；拿不准就选「不分类别」。</li>
+        <li><b>起卦。</b>可以自己摇三枚硬币，掷一次点出三枚各是字还是背，摇六次；也可以直接点「电子起卦」，由程序替你摇。</li>
+      </ol>
+      <p class="howto-note">摇完自动出盘：上面是六爻排盘（六神、六亲、世应、动变），下面是白话断语。<b>看不懂盘不要紧，直接读「断语」那一块就行。</b></p>
+    </div>
+
+    <div class="card">
+      <p class="sec-title">结果页怎么看</p>
+      <dl class="src-list">
+        <dt>卦名与宫位</dt>
+        <dd>卦名旁边写着它属哪一宫、是不是六冲卦或六合卦。八宫定五行，五行定六亲，这是纳甲六爻的根。</dd>
+
+        <dt>排盘</dt>
+        <dd>从下往上是初爻到上爻。左边六神，中间本卦（六亲、阴阳爻、地支），右边变卦，标着「世」「应」的两爻分别代表你自己和对方。</dd>
+
+        <dt>断语</dt>
+        <dd>先用白话取用神（这件事看哪一爻），再看月建日辰给的底气、有没有发动、世应关系，最后给一个落点和宜忌。</dd>
+
+        <dt>月建与日辰</dt>
+        <dd>按起卦当下的节气与日子定，是判断旺衰的秤。时间可以改，改成你要算的那一刻也行。</dd>
+
+        <dt>最下面的折叠栏</dt>
+        <dd>写着排盘的规矩（纳甲怎么配、六亲怎么取、旬空月破是什么），想深究再看，不影响读断语。</dd>
+      </dl>
+    </div>
+
+    <div class="cast-actions">
+      <button class="btn primary" id="btn-guide-done" type="button">看好了，去起卦</button>
+    </div>
+    <p class="switch-line"><button class="link-btn" id="btn-guide-skip" type="button">跳过，直接开始（以后在首页底部还能再看）</button></p>
+  </section>
+
+  <!-- ============ 一、首页 ============ -->
+  <section class="screen" id="screen-start">
+    <div class="card">
+      <p class="sec-title">问的是哪一类</p>
+      <p class="ask-tip">选一个，断语就按这一类来说。类别只决定「看哪一爻」，你想问的具体事不必写进来。</p>
+      <div class="cat-row" id="cat-row" role="radiogroup" aria-label="问事类别"></div>
+      <p class="cat-note" id="cat-note"></p>
+    </div>
+
+    <div class="card">
+      <p class="sec-title">起卦</p>
+      <div class="start-actions">
+        <button class="btn primary" id="btn-hand" type="button">手摇铜钱</button>
+        <button class="btn ghost" id="btn-auto" type="button">电子起卦</button>
+      </div>
+      <p class="ask-tip small">手摇要掷六次，每次照实点出三枚是字还是背；电子起卦由程序替你摇六次，一样按概率来。</p>
+
+      <details class="time-fold" id="time-fold">
+        <summary>起卦时间：<b id="time-label">现在</b></summary>
+        <div class="time-body">
+          <p class="hint">月建、日辰、旬空都按这个时间算，默认用此刻。想算别的时间，改这里。</p>
+          <div class="time-row">
+            <input type="date" id="in-date">
+            <select id="in-hour">
+              <option value="0">0—1 点（子时）</option>
+              <option value="1">1—3 点（丑时）</option>
+              <option value="3">3—5 点（寅时）</option>
+              <option value="5">5—7 点（卯时）</option>
+              <option value="7">7—9 点（辰时）</option>
+              <option value="9">9—11 点（巳时）</option>
+              <option value="11">11—13 点（午时）</option>
+              <option value="13">13—15 点（未时）</option>
+              <option value="15">15—17 点（申时）</option>
+              <option value="17">17—19 点（酉时）</option>
+              <option value="19">19—21 点（戌时）</option>
+              <option value="21">21—23 点（亥时）</option>
+              <option value="23">23—24 点（子时）</option>
+            </select>
+          </div>
+          <p class="switch-line"><button class="link-btn" id="btn-time-now" type="button">用现在的时间</button></p>
+        </div>
+      </details>
+    </div>
+
+    <p class="switch-line"><button class="link-btn" id="btn-open-guide" type="button">完整使用说明（第一次用可以看看）</button></p>
+  </section>
+
+  <!-- ============ 二、手摇 ============ -->
+  <section class="screen" id="screen-cast">
+    <div class="card">
+      <p class="sec-title">第 <b id="cast-n">1</b> 次，掷三枚硬币</p>
+      <p class="ask-tip small">三枚默认都是「背」，哪枚是「字」就点一下。照实点，然后点「记下这一次」。</p>
+      <div class="coins" id="coins">
+        <button class="coin" type="button" data-i="0"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
+        <button class="coin" type="button" data-i="1"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
+        <button class="coin" type="button" data-i="2"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
+      </div>
+      <p class="cast-nudge" id="cast-nudge" hidden>有「字」就点一下那枚。</p>
+      <div class="cast-actions">
+        <button class="btn primary" id="btn-confirm" type="button">记下这一次</button>
+        <button class="btn ghost" id="btn-clear" type="button">重置为三背</button>
+      </div>
+      <p class="switch-line"><button class="link-btn" id="btn-to-start" type="button">← 回上一步</button></p>
+    </div>
+    <div class="card">
+      <p class="sec-title">已经摇出的几爻</p>
+      <div class="mini" id="mini-hex"></div>
+      <p class="hint" id="mini-hint">第一次摇出来的在第一行（最下面一位），依次往上叠。</p>
+    </div>
+  </section>
+
+  <!-- ============ 三、结果 ============ -->
+  <section class="screen" id="screen-result">
+    <div id="result-body"></div>
+    <div class="result-actions">
+      <button class="btn primary" id="btn-save" type="button">保存结果图</button>
+      <button class="btn ghost" id="btn-restart" type="button">重新起卦</button>
+    </div>
+    <p class="howto-note">想要更贴合自己这件事的说法，可点「保存结果图」，存成图片或 PDF，把图和你要问的事一起发给豆包等大语言模型。</p>
+  </section>
+
+</main>
+
+<footer class="disclaimer">
+  仅供易学文化学习参考，不构成人生、投资、医疗等任何决策依据。
+</footer>
+
+<!-- 结果图预览 -->
+<div class="shot" id="shot" aria-hidden="true">
+  <div class="shot-bar">
+    <span class="shot-name">结果图</span>
+    <button class="shot-x" id="shot-close" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="shot-body"><img id="shot-img" alt="起卦结果图"></div>
+  <p class="shot-tip" id="shot-tip">手机上长按图片即可保存到相册；电脑上点下面的按钮。</p>
+  <div class="shot-acts">
+    <button class="btn primary" id="shot-png" type="button">保存图片</button>
+    <button class="btn ghost" id="shot-pdf" type="button">存为 PDF</button>
+  </div>
+</div>
+
+<script src="js/data/najia.js"></script>
+<script src="js/data/ganzhi.js"></script>
+<script src="js/data/duan.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js?v=202612240"></script>
+</body>
+</html>
