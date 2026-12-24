@@ -313,7 +313,7 @@
     y += 22;
     parts.push(text('六神', colShen, 11, '#9a938a', { y: y }));
     parts.push(text('本卦 ' + h.name, colBen, 11, '#9a938a', { y: y }));
-    parts.push(text('变卦', colBian, 11, '#9a938a', { y: y }));
+    if (plan.moving.length) { parts.push(text('变卦 ' + ch.name, colBian, 11, '#9a938a', { y: y })); }
     y += 8;
 
     for (var i = 5; i >= 0; i--) {
