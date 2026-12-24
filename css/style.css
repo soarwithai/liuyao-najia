@@ -660,3 +660,5 @@ body.on-result .disclaimer { display: none; }
   letter-spacing: .02em;
 }
 .cast-result b { color: #b03a2e; font-weight: 600; }
+
+.disclaimer .ver { display: block; margin-top: 6px; font-size: 11px; color: #b3aa9d; letter-spacing: .04em; }
