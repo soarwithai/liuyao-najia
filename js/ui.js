@@ -612,7 +612,9 @@
 
     window.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') { return; }
-      if ($('#screen-cast').classList.contains('active')) { commitCast(); }
+      if ($('#screen-cast').classList.contains('active')) {
+        if (state.mode === 'auto') { autoToss(); } else { commitCast(); }
+      }
     });
 
     var seen = false;
