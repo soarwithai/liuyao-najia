@@ -309,7 +309,8 @@
       p3 = '六爻安静，没有一处发动：事情现在还是原样，没有明显的推力，也没有明显的阻拦。静卦宜守，等外面有动静再定。';
     } else {
       var names = plan.moving.map(function (i) { return POS[i]; }).join('、');
-      p3 = '这一卦动的是' + names + '。';
+      var onlyOne = plan.moving.length === 1;
+      p3 = onlyOne ? '这一卦只有' + names + '一处发动。' : '这一卦动的是' + names + '。';
       if (st && st.moving) { p3 += '用神自己也动，说明这件事正在往前走，不是干等的事。'; }
       if (st && st.bian) {
         var b = st.bian;
@@ -323,11 +324,11 @@
         else { p3 += '与它不生不克，只是换了个位置。'; }
       }
       if (st && st.hurt) {
-        p3 += '其中' + st.hurters.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
-          '这一处发动来克它，是明摆着的阻力。';
+        p3 += (onlyOne ? '这一爻' : '其中') + st.hurters.map(function (o) { return (onlyOne ? '' : o.posName) + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+          '发动来克它，是明摆着的阻力。';
       }
       if (st && st.help) {
-        p3 += '其中' + st.helpers.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
+        p3 += (onlyOne ? '这一爻' : '其中') + st.helpers.map(function (o) { return (onlyOne ? '' : o.posName) + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
           '发动生它，是帮手。';
       }
       if (st && st.drain) {
@@ -337,7 +338,7 @@
       /* 每一处动爻化出什么，说清楚走向 */
       var moved = plan.lines.filter(function (l) { return l.moving; });
       if (moved.length) {
-        p3 += '各爻的走向：' + moved.map(function (l) {
+        p3 += (moved.length === 1 ? '走向是：' : '各爻的走向：') + moved.map(function (l) {
           var t = l.posName + '（' + l.lq + l.zhi + '）化' + l.bian.zhi + l.bian.wx + '（' + l.bian.lq + '）';
           if (l.kong) { t += '，本身旬空，动起来也没多少力'; }
           if (ZG.jinOf(l.zhi) === l.bian.zhi) { t += '，化进神'; }

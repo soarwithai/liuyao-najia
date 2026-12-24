@@ -161,6 +161,7 @@
     marks.push(shiName);
     if (h.chong) { marks.push('六冲卦'); }
     if (h.he) { marks.push('六合卦'); }
+    marks.push('所问 · ' + ZG.catOf(plan.catKey).n);
     marks.push(a.levelText);
 
     var html = '';
@@ -297,7 +298,7 @@
       (h.chong ? ' · 六冲卦' : '') + (h.he ? ' · 六合卦' : '') +
       (plan.moving.length ? '　→　变卦 ' + ch.name + '（' + ch.gongName + '宫）' : ''), PAD, 14, '#6b655a', { y: y }));
     y += 22;
-    parts.push(text(plan.yearGZ + '年 ' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时 · 旬空' + plan.kong.join(''), PAD, 13, '#9a938a', { y: y }));
+    parts.push(text('所问：' + ZG.catOf(plan.catKey).n + '　·　' + plan.yearGZ + '年 ' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时 · 旬空' + plan.kong.join(''), PAD, 13, '#9a938a', { y: y }));
     y += 22;
     wrapText('以下按卦理推演，仅供易学文化参考，不构成人生、投资、医疗等决策依据。', 11, INNER)
       .forEach(function (ln) {
