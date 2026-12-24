@@ -645,3 +645,18 @@ body.on-result .disclaimer { display: none; }
 
 .src-list dt { margin-top: 12px; }
 .src-list dd { margin: 2px 0 0; }
+
+/* 电子起卦：硬币锁定与本次结果 */
+.coins.locked .coin { cursor: default; }
+.coin-sub:empty { display: none; }
+.cast-result {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f1ece1;
+  font-size: 14px;
+  color: #2c2a26;
+  text-align: center;
+  letter-spacing: .02em;
+}
+.cast-result b { color: #b03a2e; font-weight: 600; }

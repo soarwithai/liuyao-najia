@@ -24,7 +24,7 @@
       <ol class="howto-list">
         <li><b>把问题说成一句话。</b>一次只问一件，比如「这份工作要不要接」「这笔钱投不投」。别问「我今年运气如何」这种没有落点的话。</li>
         <li><b>选一个类别。</b>事业、财运、感情、健康、家宅、抉择，选哪一类，断语就按那一类的话来说；拿不准就选「不分类别」。</li>
-        <li><b>起卦。</b>可以自己摇三枚硬币，掷一次点出三枚各是字还是背，摇六次；也可以直接点「电子起卦」，由程序替你摇。</li>
+        <li><b>起卦。</b>可以自己摇三枚硬币，掷一次点出三枚各是字还是背，摇六次；也可以点「电子起卦」，三枚由程序摇，点六次，六个数字依次成六爻。</li>
       </ol>
       <p class="howto-note">摇完自动出盘：上面是六爻排盘（六神、六亲、世应、动变），下面是白话断语。<b>看不懂盘不要紧，直接读「断语」那一块就行。</b></p>
     </div>
@@ -106,13 +106,14 @@
   <section class="screen" id="screen-cast">
     <div class="card">
       <p class="sec-title">第 <b id="cast-n">1</b> 次，掷三枚硬币</p>
-      <p class="ask-tip small">三枚默认都是「背」，哪枚是「字」就点一下。照实点，然后点「记下这一次」。</p>
+      <p class="ask-tip small" id="cast-tip">三枚默认都是「背」，哪枚是「字」就点一下。照实点，然后点「记下这一次」。</p>
       <div class="coins" id="coins">
         <button class="coin" type="button" data-i="0"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
         <button class="coin" type="button" data-i="1"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
         <button class="coin" type="button" data-i="2"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
       </div>
       <p class="cast-nudge" id="cast-nudge" hidden>有「字」就点一下那枚。</p>
+      <p class="cast-result" id="cast-result" hidden></p>
       <div class="cast-actions">
         <button class="btn primary" id="btn-confirm" type="button">记下这一次</button>
         <button class="btn ghost" id="btn-clear" type="button">重置为三背</button>
@@ -157,10 +158,10 @@
   </div>
 </div>
 
-<script src="js/data/najia.js?v=202612245"></script>
-<script src="js/data/ganzhi.js?v=202612245"></script>
-<script src="js/data/duan.js?v=202612245"></script>
-<script src="js/engine.js?v=202612245"></script>
-<script src="js/ui.js?v=202612245"></script>
+<script src="js/data/najia.js?v=202612246"></script>
+<script src="js/data/ganzhi.js?v=202612246"></script>
+<script src="js/data/duan.js?v=202612246"></script>
+<script src="js/engine.js?v=202612246"></script>
+<script src="js/ui.js?v=202612246"></script>
 </body>
 </html>

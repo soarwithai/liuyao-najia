@@ -12,7 +12,9 @@
     coins: ['bei', 'bei', 'bei'],
     values: [],
     result: null,
-    date: null
+    date: null,
+    mode: 'hand',
+    busy: false
   };
 
   function esc(s) {
@@ -79,7 +81,7 @@
       var zi = state.coins[i] === 'zi';
       b.classList.toggle('zi', zi);
       $('.coin-face', b).textContent = zi ? '字' : '背';
-      $('.coin-sub', b).textContent = zi ? '点一下变背' : '点一下变字';
+      $('.coin-sub', b).textContent = state.mode === 'auto' ? '' : (zi ? '点一下变背' : '点一下变字');
     });
     var n = state.values.length + 1;
     $('#cast-n').textContent = n > 6 ? 6 : n;
@@ -121,22 +123,35 @@
     }
   }
 
-  function autoCast() {
-    state.values = [];
-    var seq = [], i;
-    for (i = 0; i < 6; i++) { seq.push(ZG.toss().value); }
-    var k = 0;
-    renderMini();
-    var timer = setInterval(function () {
-      state.values.push(seq[k]);
-      k++;
+  /* 电子起卦：点一次摇三枚，出一个数字，六次成卦 */
+  function autoToss() {
+    if (state.busy || state.values.length >= 6) { return; }
+    state.busy = true;
+    var faces = [], i;
+    for (i = 0; i < 3; i++) { faces.push(Math.random() < 0.5 ? 'bei' : 'zi'); }
+    var ticks = 0;
+    var flick = setInterval(function () {
+      var tmp = [], j;
+      for (j = 0; j < 3; j++) { tmp.push(Math.random() < 0.5 ? 'bei' : 'zi'); }
+      state.coins = tmp;
       renderCoins();
+      if (++ticks < 3) { return; }
+      clearInterval(flick);
+      state.coins = faces;
+      renderCoins();
+      var back = 0;
+      faces.forEach(function (f) { if (f === 'bei') { back++; } });
+      var value = back === 3 ? 9 : back === 2 ? 8 : back === 1 ? 7 : 6;
+      var meta = ZG.VALUE_META[value];
+      state.values.push(value);
       renderMini();
-      if (k === 6) {
-        clearInterval(timer);
-        setTimeout(finish, 260);
-      }
-    }, 110);
+      var box = $('#cast-result');
+      box.hidden = false;
+      box.innerHTML = '三枚：' + faces.map(function (f) { return f === 'bei' ? '背' : '字'; }).join(' ') +
+        ' → <b>' + value + ' ' + esc(meta.name) + '</b>' + (meta.moving ? '，这一爻会变' : '');
+      state.busy = false;
+      if (state.values.length === 6) { setTimeout(finish, 520); }
+    }, 90);
   }
 
   function finish() {
@@ -518,15 +533,31 @@
     state.values = [];
     state.coins = ['bei', 'bei', 'bei'];
     state.result = null;
+    state.busy = false;
+    state.mode = 'hand';
+    $('#coins').classList.remove('locked');
+    $('#cast-result').hidden = true;
     renderCoins();
     renderMini();
     switchScreen('start');
   }
 
-  function enterCast() {
+  function enterCast(mode) {
+    state.mode = mode === 'auto' ? 'auto' : 'hand';
+    state.busy = false;
     state.values = [];
     state.coins = ['bei', 'bei', 'bei'];
     $('#cast-nudge').hidden = true;
+    var auto = state.mode === 'auto';
+    $('#cast-tip').textContent = auto
+      ? '点「摇这一次」，三枚由程序摇出；摇六次，六个数字依次成六爻。'
+      : '三枚默认都是「背」，哪枚是「字」就点一下。照实点，然后点「记下这一次」。';
+    $('#btn-confirm').textContent = auto ? '摇这一次' : '记下这一次';
+    $('#btn-clear').hidden = auto;
+    $('#coins').classList.toggle('locked', auto);
+    var box = $('#cast-result');
+    box.hidden = true;
+    box.textContent = '';
     renderCoins();
     renderMini();
     switchScreen('cast');
@@ -551,19 +582,22 @@
     });
 
     $('#entry-nothing');
-    $('#btn-hand').addEventListener('click', enterCast);
-    $('#btn-auto').addEventListener('click', autoCast);
+    $('#btn-hand').addEventListener('click', function () { enterCast('hand'); });
+    $('#btn-auto').addEventListener('click', function () { enterCast('auto'); });
     $('#btn-open-guide').addEventListener('click', function () { switchScreen('guide'); });
     $('#btn-guide-done').addEventListener('click', function () { markGuideSeen(); switchScreen('start'); });
     $('#btn-guide-skip').addEventListener('click', function () { markGuideSeen(); switchScreen('start'); });
 
     $$('#coins .coin').forEach(function (btn, i) {
       btn.addEventListener('click', function () {
+        if (state.mode === 'auto') { return; }
         state.coins[i] = state.coins[i] === 'bei' ? 'zi' : 'bei';
         renderCoins();
       });
     });
-    $('#btn-confirm').addEventListener('click', commitCast);
+    $('#btn-confirm').addEventListener('click', function () {
+      if (state.mode === 'auto') { autoToss(); } else { commitCast(); }
+    });
     $('#btn-clear').addEventListener('click', function () {
       state.coins = ['bei', 'bei', 'bei'];
       renderCoins();
