@@ -53,7 +53,9 @@ python3 -m http.server 8791
 ./backup.sh "改了什么"
 ```
 
-脚本会 `git add -A`、提交、推送到 `origin main`，GitHub Pages 约一分钟内自动更新。
+脚本会 `git add -A`、提交，再推送；直连 `github.com` 不通时会自动改用 API 发布（`python3 publish.py "说明"`，走 `api.github.com` 提交同一套文件）。GitHub Pages 约一分钟内自动更新。
+
+改过 `js/` 里的脚本、想让已经打开过网站的人立刻拿到新版，记得把 `index.html` 里 `?v=` 的版本号一起改一下。
 
 ## 说明
 
