@@ -642,3 +642,6 @@ body.no-scroll { overflow: hidden; }
   border-radius: 10px;
 }
 body.on-result .disclaimer { display: none; }
+
+.src-list dt { margin-top: 12px; }
+.src-list dd { margin: 2px 0 0; }

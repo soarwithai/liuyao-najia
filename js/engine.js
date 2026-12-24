@@ -73,7 +73,7 @@
         dayChong: ZG.chongOf(gz.zhi) === dayZhi,
         bian: isMoving ? {
           gan: bgz.gan, zhi: bgz.zhi, wx: ZG.ZHI_WX[bgz.zhi],
-          lq: ZG.liuQin(primary.gongWx, bgz.zhi),
+          lq: ZG.liuQin(changed.gongWx, bgz.zhi),
           kong: kong.indexOf(bgz.zhi) >= 0
         } : null
       });
@@ -192,6 +192,7 @@
         zhi: b.zhi, wx: b.wx, lq: b.lq,
         huiSheng: ZG.sheng(b.wx, line.wx),
         huiKe: ZG.ke(b.wx, line.wx),
+        huiXie: ZG.sheng(line.wx, b.wx),
         jin: ZG.jinOf(line.zhi) === b.zhi,
         tui: ZG.tuiOf(line.zhi) === b.zhi,
         kong: b.kong,
@@ -216,6 +217,7 @@
     if (st.bian) {
       if (st.bian.huiSheng) { s += 1.5; }
       if (st.bian.huiKe) { s -= 1.5; }
+      if (st.bian.huiXie) { s -= 0.8; }
       if (st.bian.jin) { s += 1; }
       if (st.bian.tui) { s -= 1; }
       if (st.bian.kong) { s -= 0.8; }
@@ -317,6 +319,7 @@
         p3 += '它化出' + b.zhi + b.wx + '（' + b.lq + '）：';
         if (b.huiSheng) { p3 += '回头生它，越走越有靠，是好事。'; }
         else if (b.huiKe) { p3 += '回头克它，等于自己给自己添阻，往后走会反被拖住。'; }
+        else if (b.huiXie) { p3 += '这一位由它生出去，力气往外泄，办起来费神。'; }
         else if (b.jin) { p3 += '同气顺进，是进神，势头往上。'; }
         else if (b.tui) { p3 += '同气倒退，是退神，势头往下。'; }
         else if (b.kong) { p3 += '化出来的这一位落空，事情容易说得多、落得少。'; }
@@ -346,6 +349,7 @@
           else if (l.bian.kong) { t += '，化空'; }
           else if (ZG.sheng(l.bian.wx, l.wx)) { t += '，回头生'; }
           else if (ZG.ke(l.bian.wx, l.wx)) { t += '，回头克'; }
+          else if (ZG.sheng(l.wx, l.bian.wx)) { t += '，泄气'; }
           return t;
         }).join('；') + '。';
         if (st && !st.help && !st.hurt && !st.drain) {
