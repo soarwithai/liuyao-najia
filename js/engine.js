@@ -73,7 +73,8 @@
         dayChong: ZG.chongOf(gz.zhi) === dayZhi,
         bian: isMoving ? {
           gan: bgz.gan, zhi: bgz.zhi, wx: ZG.ZHI_WX[bgz.zhi],
-          lq: ZG.liuQin(changed.gongWx, bgz.zhi),
+          /* 变爻六亲仍以本卦之宫为准：六亲是整盘一套，换了宫就自相矛盾 */
+          lq: ZG.liuQin(primary.gongWx, bgz.zhi),
           kong: kong.indexOf(bgz.zhi) >= 0
         } : null
       });
@@ -115,7 +116,8 @@
       yearGZ: ZG.ganzhiName(ZG.yearIndex(d.y, d.m, d.d)),
       hourGZ: hourGan + hourZhi,
       kong: kong,
-      catKey: catKey
+      catKey: catKey,
+      lateZi: d.h === 23          /* 23 点起卦：日辰按当日算，晚子时另有口径 */
     };
     plan.analysis = analyze(plan);
     return plan;
@@ -147,6 +149,9 @@
       if (l.moving) { s += 2; }
       if (l.zhi === plan.dayZhi) { s += 2; }
       if (l.zhi === plan.yueZhi) { s += 2; }
+      /* 用神两现：空、破的那一处不作主 */
+      if (l.kong) { s -= 3; }
+      if (l.po) { s -= 3; }
       if (s > bestScore) { bestScore = s; best = l; }
     });
     void cat;
@@ -171,6 +176,8 @@
       dayBi: line.zhi !== plan.dayZhi && ZG.ZHI_WX[plan.dayZhi] === line.wx,
       daySheng: ZG.sheng(ZG.ZHI_WX[plan.dayZhi], line.wx),
       dayKe: ZG.ke(ZG.ZHI_WX[plan.dayZhi], line.wx),
+      dayLeak: ZG.sheng(line.wx, ZG.ZHI_WX[plan.dayZhi]),   /* 爻生日辰：泄气 */
+      dayHao: ZG.ke(line.wx, ZG.ZHI_WX[plan.dayZhi]),       /* 爻克日辰：耗力 */
       dayChong: line.dayChong,
       kong: line.kong,
       po: line.po,
@@ -202,6 +209,22 @@
     return st;
   }
 
+  /* 发动来帮或来克的那一爻，自己若空、破、休囚，力气要打折——不点出来就会判过重 */
+  function weakenNote(arr, plan) {
+    var bad = arr.filter(function (o) {
+      var w = ZG.wangShuai(plan.yueZhi, o.zhi);
+      return o.kong || o.po || w === '休' || w === '囚' || w === '死';
+    });
+    if (!bad.length) { return ''; }
+    return bad.map(function (o) {
+      var w = ZG.wangShuai(plan.yueZhi, o.zhi), why = [];
+      if (o.kong) { why.push('旬空'); }
+      if (o.po) { why.push('月破'); }
+      if (w === '休' || w === '囚' || w === '死') { why.push('在月建上「' + w + '」'); }
+      return '只是这一爻自己' + why.join('、') + '，力气打折，别把这份帮或阻算得太满。';
+    }).join('');
+  }
+
   function scoreOf(st) {
     if (!st) { return 0; }
     var s = 0;
@@ -209,11 +232,13 @@
     if (st.daySame) { s += 1.5; }
     else if (st.dayBi) { s += 0.7; }
     else if (st.daySheng) { s += 1; }
+    else if (st.dayLeak) { s -= 0.6; }
     else if (st.dayKe) { s -= 1.5; }
+    else if (st.dayHao) { s -= 0.4; }
     if (st.dayChong) { s -= 1.2; }
     if (st.kong) { s -= 1; }
     if (st.po) { s -= 1.5; }
-    if (st.moving) { s += 0.8; }
+    /* 动本身不是吉凶，吉凶在所化，这里不加分 */
     if (st.bian) {
       if (st.bian.huiSheng) { s += 1.5; }
       if (st.bian.huiKe) { s -= 1.5; }
@@ -265,7 +290,27 @@
         '（' + yong.line.zhi + ywx + '，' + yong.line.lq + '），' +
         (yong.line.moving ? '这一爻自己发动' : '安静不动') + '。';
       if (yong.multi > 1) {
-        p1 += '卦中' + mainDef.lq + '出现两处，这里取' + yong.line.posName + '那一处为主，另一处作对照。';
+        var others = plan.lines.filter(function (l) {
+          return l.lq === mainDef.lq && l.pos !== yong.line.pos;
+        }).map(function (l) {
+          var tag = (l.kong ? '旬空' : '') + (l.po ? '月破' : '');
+          return l.posName + '（' + l.zhi + (tag ? '，' + tag : '') + '）';
+        });
+        p1 += '卦中' + mainDef.lq + '出现两处，这里取' + yong.line.posName + '那一处为主，另一处 ' +
+          others.join('、') + ' 作对照' +
+          (others.join('').indexOf('空') >= 0 || others.join('').indexOf('破') >= 0
+            ? '——空、破的那一处不作主，只当旁证。' : '。');
+      }
+      var second = cat.ys[1];
+      if (second) {
+        var s2 = plan.lines.filter(function (l) { return l.lq === second.lq; });
+        if (s2.length) {
+          p1 += '兼看' + second.lq + '（' + second.role + '）：在' + s2[0].posName + '，' + s2[0].zhi + s2[0].wx +
+            '，' + (s2[0].moving ? '发动' : '安静') + '，月建上「' + ZG.wangShuai(plan.yueZhi, s2[0].zhi) + '」' +
+            (s2[0].kong ? '，且旬空' : '') + (s2[0].po ? '，且月破' : '') + '。';
+        } else {
+          p1 += '兼看的' + second.lq + '（' + second.role + '）不上卦，这一头先作旁参。';
+        }
       }
     } else if (yong.kind === 'fu') {
       p1 += mainDef.lq + '不上卦，伏在' + yong.host.posName + '（' + yong.host.zhi + yong.host.wx + '）之下——' +
@@ -282,13 +327,17 @@
       var wsTxt = ZG.WS_TEXT[st.ws] || '';
       p2 += '时下' + plan.yueZhi + '月，' + yzhi + ywx + '在月建上' + (st.ws === '旺' ? '当令' : '处于「' + st.ws + '」') +
         '——' + wsTxt + '。';
+      var strong = (st.ws === '旺' || st.ws === '相');
       p2 += '日辰是' + plan.dayGZ + '：' +
-        (st.daySame ? '与它同气，当天最得力。'
-          : st.dayBi ? '与它同一路五行，算是帮衬，算不得临日。'
-          : st.daySheng ? '日辰生它，等于有人托着。'
-            : st.dayKe ? '日辰克它，当天受压制，办起来发紧。'
-              : st.dayChong ? '日辰冲它，会被冲动，事情要起变化。'
-                : '不生不克，平平。');
+        (st.dayChong ? (strong ? '日辰冲它，旺相逢冲是暗动，事情会自己起变化，是动不是破。'
+          : '日辰冲它，又不得时令，是日破，这一处容易散。')
+          : st.daySame ? '与它同气，当天最得力。'
+            : st.dayBi ? '与它同一路五行，算是帮衬，算不得临日。'
+              : st.daySheng ? '日辰生它，等于有人托着。'
+                : st.dayLeak ? '它去生日辰，力气往外泄，办起来费神。'
+                  : st.dayKe ? '日辰克它，当天受压制，办起来发紧。'
+                    : st.dayHao ? '它去克日辰，耗的是自己的劲，事情压得住但费手。'
+                      : '不生不克，平平。');
       if (st.po) { p2 += '用神又与月建相冲，成了「月破」——这个月里它最虚，事情容易卡在这一处。'; }
       if (st.kong) { p2 += '它落在旬空里（' + plan.kong.join('、') + '空），眼下是虚位，要等出空才见落实。'; }
     } else {
@@ -296,11 +345,14 @@
     }
     if (yong.kind === 'fu' && st && st.host) {
       var host = st.host;
-      var hv = ZG.sheng(host.wx, ywx) ? 'show' : ZG.ke(host.wx, ywx) ? 'kill' : 'flat';
+      var hv = ZG.sheng(host.wx, ywx) ? 'show' : ZG.ke(host.wx, ywx) ? 'kill'
+        : ZG.sheng(ywx, host.wx) ? 'leak' : ZG.ke(ywx, host.wx) ? 'out' : 'flat';
       p2 += '压在它上面的是' + host.posName + '（' + host.lq + host.zhi + host.wx + '）：' +
         (hv === 'show' ? '这一位生它，伏神有源头，肯使劲就现得出来。'
           : hv === 'kill' ? '这一位克它，上头顶着一块石头，得等这段日子过去才见。'
-            : '这一位与它不生不克，只是挡着，时候到了自然出来。');
+            : hv === 'leak' ? '它去生上面这一位，力气先泄在上面，现得慢，得等飞神被冲开。'
+              : hv === 'out' ? '它克得住上面这一位，只是暂时被压着，压不住太久。'
+                : '这一位与它不生不克，只是挡着，时候到了自然出来。');
     }
     items.push({ t: t2, p: p2 });
 
@@ -329,10 +381,12 @@
       if (st && st.hurt) {
         p3 += (onlyOne ? '这一爻' : '其中') + st.hurters.map(function (o) { return (onlyOne ? '' : o.posName) + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
           '发动来克它，是明摆着的阻力。';
+        p3 += weakenNote(st.hurters, plan);
       }
       if (st && st.help) {
         p3 += (onlyOne ? '这一爻' : '其中') + st.helpers.map(function (o) { return (onlyOne ? '' : o.posName) + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
           '发动生它，是帮手。';
+        p3 += weakenNote(st.helpers, plan);
       }
       if (st && st.drain) {
         p3 += st.drains.map(function (o) { return o.posName + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
@@ -370,6 +424,17 @@
     else if (ZG.ke(shi.wx, ying.wx)) { p4 += '世克应：你压得住局面，主动权在你手上。'; }
     else if (ZG.ke(ying.wx, shi.wx)) { p4 += '应克世：对方压着你，硬顶不划算。'; }
     else { p4 += '世应同气：彼此分量差不多，谁也不压谁。'; }
+    /* 世爻自己受日月什么待遇：这一头最容易被漏掉 */
+    if (shi.kong) { p4 += '世爻落旬空，你自己这边眼下也是虚的。'; }
+    if (shi.po) { p4 += '世爻月破，这个月里你自己先受制。'; }
+    if (shi.dayChong) { p4 += '世爻又被日辰冲，心气容易动，别在冲动里做决定。'; }
+    if (mainDef.lq !== '世' && st) {
+      if (ZG.sheng(ywx, shi.wx)) { p4 += '用神生世：这件事本身是往你这边送力的，顺。'; }
+      else if (ZG.sheng(shi.wx, ywx)) { p4 += '世生用神：是你在往这件事上使劲，出力多、见效慢。'; }
+      else if (ZG.ke(ywx, shi.wx)) { p4 += '用神克世：这件事反过来压你，硬接会吃力。'; }
+      else if (ZG.ke(shi.wx, ywx)) { p4 += '世克用神：你压得住它，主动权在你，但要自己动手去取。'; }
+      else { p4 += '用神与世同气：彼此分量相当，靠得住也靠你自己。'; }
+    }
     items.push({ t: t4, p: p4 });
 
     /* 五、卦体与关键格局 */
@@ -377,6 +442,8 @@
     var p5 = [];
     if (plan.primary.chong) { p5.push('这是六冲卦：起得快、散得也快，宜早定，不宜久拖。'); }
     if (plan.primary.he) { p5.push('这是六合卦：容易黏在一起，谈得拢，也容易拖着不落地。'); }
+    if (plan.primary.shiNo === 6) { p5.push('这是游魂卦：人心不定，事情容易反复，先把自己这一头稳住。'); }
+    if (plan.primary.shiNo === 7) { p5.push('这是归魂卦：事情多回到原处，旧的关系与旧的做法还会再起作用。'); }
     if (yong.kind === 'fu') { p5.push('用神伏藏，事情要拐个弯才现，急不来。'); }
     if (st && st.po) { p5.push('用神月破，这一处最虚，凡是要落在这上面的承诺，都要打个折。'); }
     if (st && st.kong) { p5.push('用神旬空，眼下空着，等填实才作数。'); }

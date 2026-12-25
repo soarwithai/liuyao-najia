@@ -138,11 +138,44 @@
     <p class="howto-note">想要更贴合自己这件事的说法，可点「保存结果图」，存成图片或 PDF，把图和你要问的事一起发给豆包等大语言模型。</p>
   </section>
 
+  <!-- ============ 四、推演：选要看哪一项 ============ -->
+  <section class="screen" id="screen-track">
+    <div class="card">
+      <p class="sec-title">再往下走一步</p>
+      <p class="ask-tip">断语说的是这一卦的轻与重。这一页把它落到<b>哪一天、往哪边、跟谁有关</b>上。勾你要看的，不勾就跳过。</p>
+      <div class="cat-row" id="opt-row" role="group" aria-label="想细看哪几项"></div>
+      <p class="cat-note" id="opt-note">应期按《卜筮正宗》的路数：值日、冲动、合起、填实、出空、冲开墓库，一天一天去对。</p>
+    </div>
+
+    <div class="card">
+      <p class="sec-title">往多远看</p>
+      <div class="cat-row" id="span-row" role="group" aria-label="看多少天"></div>
+      <p class="hint" id="span-note">从起卦的第二天起算，逐日排出干支，再对条件。近事看日，远事看月，两头都给你。</p>
+    </div>
+
+    <div class="cast-actions">
+      <button class="btn primary" id="btn-track-go" type="button">看推演</button>
+      <button class="btn ghost" id="btn-track-back" type="button">回断语</button>
+    </div>
+    <p class="howto-note">卦里没有这一层（比如用神不上卦、六爻全静），会直接说没有，不硬凑一个日子出来。</p>
+  </section>
+
+  <!-- ============ 五、推演结果 ============ -->
+  <section class="screen" id="screen-tell">
+    <p class="res-disc">以下按卦理推演，仅供易学文化参考，不构成人生、投资、医疗等任何决策依据。</p>
+    <div id="tell-body"></div>
+    <div class="result-actions">
+      <button class="btn primary" id="btn-tell-back" type="button">回断语</button>
+      <button class="btn ghost" id="btn-tell-restart" type="button">重新起卦</button>
+    </div>
+    <p class="howto-note">日子是从起卦那天往后数的干支日，交节前后一日以当年实际节气为准。</p>
+  </section>
+
 </main>
 
 <footer class="disclaimer">
   <span>仅供易学文化学习参考，不构成人生、投资、医疗等任何决策依据。</span>
-  <span class="ver">v2026-12-24c</span>
+  <span class="ver">v2026-12-25a</span>
 </footer>
 
 <!-- 结果图预览 -->
@@ -159,10 +192,11 @@
   </div>
 </div>
 
-<script src="js/data/najia.js?v=202612248"></script>
-<script src="js/data/ganzhi.js?v=202612248"></script>
-<script src="js/data/duan.js?v=202612248"></script>
-<script src="js/engine.js?v=202612248"></script>
-<script src="js/ui.js?v=202612248"></script>
+<script src="js/data/najia.js?v=202612252"></script>
+<script src="js/data/ganzhi.js?v=202612252"></script>
+<script src="js/data/duan.js?v=202612252"></script>
+<script src="js/engine.js?v=202612252"></script>
+<script src="js/track.js?v=202612252"></script>
+<script src="js/ui.js?v=202612252"></script>
 </body>
 </html>

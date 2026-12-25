@@ -14,7 +14,10 @@
     result: null,
     date: null,
     mode: 'hand',
-    busy: false
+    busy: false,
+    sel: { time: 1, dir: 1, rel: 1, fix: 1 },
+    span: 30,
+    track: null
   };
 
   function esc(s) {
@@ -188,6 +191,7 @@
       (plan.moving.length ? ' · 动 ' + plan.moving.map(function (i) { return ZG.POS[i]; }).join('、') : ' · 六爻安静') +
       '</p>' +
       (plan.moving.length ? '<p class="res-sub">变卦：' + esc(ch.name) + '（' + ch.gongName + '宫）</p>' : '') +
+      (plan.lateZi ? '<p class="res-sub">这一卦是 23 点后起的：日辰按当日算，若依晚子时例应进次日，旬空也要跟着变。</p>' : '') +
       '<div class="marks">' + a.marks.map(function (m) {
         var hot = /破|空|冲|伏/.test(m);
         return '<span class="mark' + (hot ? ' hot' : '') + '">' + esc(m) + '</span>';
@@ -251,7 +255,7 @@
       '<p><b>纳甲。</b>乾纳甲壬、坤纳乙癸，震纳庚、巽纳辛、坎纳戊、离纳己、艮纳丙、兑纳丁。下卦取内三爻、上卦取外三爻，得每一爻的干支。干支定五行，五行与卦宫五行相比，定出六亲。</p>' +
       '<p><b>六亲。</b>生我者父母，我生者子孙，克我者官鬼，我克者妻财，同我者兄弟。卦宫五行为「我」。</p>' +
       '<p><b>日月与旬空。</b>月建按节气定，日辰按干支推。爻与月建相冲为月破，落入当日旬空为旬空。日辰冲爻为暗动或日破，要看该爻旺衰。</p>' +
-      '<p><b>动变。</b>老阳（三背，9）变阴，老阴（三字，6）变阳，变出的那一爻，六亲按变卦所属之宫来定，再看五行与原来这一爻的关系，便有回头生、回头克、化进、化退、化空、化墓、泄气这些说法。</p>' +
+      '<p><b>动变。</b>老阳（三背，9）变阴，老阴（三字，6）变阳，变出的那一爻，六亲仍按本卦之宫来定——六亲是整盘一套，换了宫就会出现同一卦里同一支既是兄弟又是官鬼的矛盾。再看五行与原来这一爻的关系，便有回头生、回头克、化进、化退、化空、化墓、泄气这些说法。</p>' +
       '<p><b>取用。</b>问财看妻财，问功名看官鬼，问文书看父母，问病看官鬼与子孙；不分类别则以世爻为我、应爻为彼。用神不上卦时，取本宫纯卦同位的六亲作伏神。</p>' +
       '</div></details>';
 
@@ -261,7 +265,171 @@
       '<p>本工具为传统易学文化学习参考，不构成人生、投资、医疗等任何决策依据。</p>' +
       '</div></details>';
 
+    /* 下一页的入口：日子、方位、关系 */
+    html += '<div class="card track-entry">' +
+      '<p class="sec-title">还想知道：哪天松动、往哪边、跟谁有关</p>' +
+      '<p class="ask-tip">断语只说了这一卦的底子。应期、方位、人事与化解另开一页，按《卜筮正宗》逐日对着日月看；卦里没有的那一层，它会直说没有，不编。</p>' +
+      '<div class="cast-actions"><button class="btn primary" id="btn-go-track" type="button">继续：时间 · 方位 · 关系</button></div>' +
+      '</div>';
+
     $('#result-body').innerHTML = html;
+    var gt = $('#btn-go-track');
+    if (gt) { gt.addEventListener('click', openTrack); }
+  }
+
+  /* ---------------- 推演：时间、方位、互动、化解 ---------------- */
+  var TRACK_OPTS = [
+    { k: 'time', n: '时间窗口', d: '什么时候松动：逐日对值日、冲、合、填实、出空' },
+    { k: 'dir', n: '方位', d: '哪边顺、哪边别扭：取用神与忌神所临之方' },
+    { k: 'rel', n: '互动关系', d: '谁在帮你、谁在拦你、与对方谁占先' },
+    { k: 'fix', n: '化解', d: '偏凶时怎么退：避时、避方、借力、通关' }
+  ];
+  var SPANS = [{ v: 10, n: '近 10 天' }, { v: 30, n: '一个月' }, { v: 60, n: '两个月' }];
+
+  function openTrack() {
+    if (!state.result) { return; }
+    renderOpts();
+    switchScreen('track');
+    window.scrollTo(0, 0);
+  }
+
+  function renderOpts() {
+    var row = $('#opt-row');
+    row.innerHTML = TRACK_OPTS.map(function (o) {
+      return '<button type="button" class="cat-chip' + (state.sel[o.k] ? ' on' : '') +
+        '" data-opt="' + o.k + '">' + o.n + '</button>';
+    }).join('');
+    $$('#opt-row .cat-chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-opt');
+        state.sel[k] = state.sel[k] ? 0 : 1;
+        renderOpts();
+      });
+    });
+    var on = TRACK_OPTS.filter(function (o) { return state.sel[o.k]; });
+    $('#opt-note').textContent = on.length
+      ? on.map(function (o) { return o.n + '：' + o.d; }).join('　｜　')
+      : '一项都没勾：那就只剩断语那一页，这里不再多算。';
+
+    var srow = $('#span-row');
+    srow.innerHTML = SPANS.map(function (s) {
+      return '<button type="button" class="cat-chip' + (state.span === s.v ? ' on' : '') +
+        '" data-span="' + s.v + '">' + s.n + '</button>';
+    }).join('');
+    $$('#span-row .cat-chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.span = parseInt(b.getAttribute('data-span'), 10);
+        renderOpts();
+      });
+    });
+  }
+
+  function kv(k, v) {
+    return '<div class="kv-row"><span class="kv-k">' + esc(k) + '</span><span class="kv-v">' + esc(v) + '</span></div>';
+  }
+
+  function renderTell() {
+    var plan = state.result;
+    var t = state.track;
+    var a = plan.analysis;
+    var sel = state.sel;
+    var html = '';
+
+    html += '<div class="res-head">' +
+      '<p class="res-name">' + esc(plan.primary.name) + ' · 推演</p>' +
+      '<p class="res-sub">' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时 · 旬空 ' +
+      plan.kong.join('') + ' · 用神 ' + a.yongLq + (t.yong.zhi ? ' ' + t.yong.zhi + t.yong.wx : '（不上卦）') + '</p>' +
+      '<p class="res-sub">断语落点：' + a.levelText + '　·　推演范围：自次日起 ' + t.span + ' 天</p>' +
+      '</div>';
+
+    /* 时间 */
+    if (sel.time) {
+      html += '<div class="card"><p class="sec-title">时间窗口</p>';
+      if (state.result) {
+        var mw = t.mainWindow;
+        if (mw) {
+          html += '<p class="ask-tip">主窗口：<b>' + mw.date + '</b>（' + mw.gz + '，' + mw.week + '，' + mw.k + ' 天后）<br>' +
+            '这一格为什么最足：' + esc(mw.hit.map(function (h) { return h.t; }).join('；')) + '</p>';
+        } else {
+          html += '<p class="ask-tip">这段日子里没有明显的一格，说明事情在这段时间里不会自己给出答案。</p>';
+        }
+        if (t.chuKong) {
+          html += kv('出空', t.chuKong.date + '（' + t.chuKong.gz + '，' + t.chuKong.week + '，' +
+            (t.chuKong.days === 0 ? '就是今天' : t.chuKong.days + ' 天后') + '）　空的是 ' + t.chuKong.kong);
+        }
+        if (t.chuYue) {
+          html += kv('出月', t.chuYue.date + '（' + t.chuYue.gz + '，' + t.chuYue.week + '，' +
+            t.chuYue.days + ' 天后，交「' + t.chuYue.to + '」月）');
+        }
+        if (t.months && t.months.length) {
+          html += kv('远期同气之月', t.months.map(function (m) {
+            return m.year + '年' + m.month + '月（' + m.gz + '，' + m.why + '）';
+          }).join('　·　'));
+        }
+      }
+      if (t.windows.length) {
+        html += '<div class="tl">' + t.windows.map(function (r) {
+          var extra = (t.chuKong && r.date === t.chuKong.date) ? '　<b>这天出空</b>' : '';
+          return '<div class="tl-row' + (r.main ? ' main' : '') + '">' +
+            '<div class="tl-date">' + r.date.slice(5) + '<span>' + r.gz + ' ' + r.week + '</span></div>' +
+            '<div class="tl-why">' + esc(r.hit.map(function (h) { return h.t; }).join('；')) + extra +
+            '<em>' + (((r.pos + (r.neg || 0)) >= 0) ? '＋' : '−') + Math.abs(r.pos + (r.neg || 0)) + '</em></div></div>';
+        }).join('') + '</div>';
+      }
+      html += '<p class="howto-note">逐日算的是：用神值日、被冲、被合、空亡填实、月破填实、飞神被冲、墓库被冲、忌神当值。分数只用来排先后，不是吉凶表——日子再好，事情本身不成也还是不成。</p>';
+      html += '</div>';
+    }
+
+    /* 方位 */
+    if (sel.dir) {
+      var d = t.dir;
+      html += '<div class="card"><p class="sec-title">方位</p>' + kv('利方', d.good.txt + '（' + d.good.zhi + '，用神所临）');
+      html += kv('借力之方', d.help.txt + (d.help.zhi ? '（' + d.help.zhi + '，原神所临）' : '（原神属' + d.help.wx + '，卦中无此爻）'));
+      html += kv('忌方', d.bad.txt + (d.bad.zhi ? '（' + d.bad.zhi + '，忌神所临）' : '（忌神属' + d.bad.wx + '，卦中无此爻）'));
+      html += kv('远近', d.near ? '用神在内卦：事在近处、自己手上' : '用神在外卦：事在外面，得走出去或托人');
+      html += kv('卦象', d.gua);
+      html += '<p class="howto-note">方位是拿用神、原神、忌神所临的地支兑成八方，给的是一个偏向，不是地图上的死规定。要紧的是其中的关系：往用神那一边谈，别往忌神那一边硬碰。</p></div>';
+    }
+
+    /* 关系 */
+    if (sel.rel) {
+      html += '<div class="card"><p class="sec-title">互动关系</p>' +
+        '<div class="duan">' + t.rel.map(function (r) {
+          return '<div class="duan-item"><p class="duan-t">' + esc(r.t) + '</p><p class="duan-p">' + esc(r.p) + '</p></div>';
+        }).join('') + '</div></div>';
+    }
+
+    /* 化解 */
+    if (sel.fix) {
+      html += '<div class="card"><p class="sec-title">化解</p>' +
+        (t.fix.length === 1 && t.fix[0].indexOf('：') < 0
+          ? '<p class="duan-p">' + esc(t.fix[0]) + '</p>'
+          : '<div class="duan">' + t.fix.map(function (s) {
+            var i = s.indexOf('：');
+            var tt = i > 0 ? s.slice(0, i) : '化解';
+            var pp = i > 0 ? s.slice(i + 1) : s;
+            return '<div class="duan-item"><p class="duan-t">' + esc(tt) + '</p><p class="duan-p">' + esc(pp) + '</p></div>';
+          }).join('') + '</div>') +
+        '<p class="howto-note">化解在《卜筮正宗》里是「补它缺的那一环」，不是改命。真遇到凶，最有用的一条永远是最土的那条：不加码、不催、不赌一口气。</p></div>';
+    }
+
+    /* 必须提醒的几处 */
+    if (t.warn && t.warn.length) {
+      html += '<div class="card"><p class="sec-title">这几处先说明</p><div class="duan">' +
+        t.warn.map(function (w) { return '<p class="duan-p">· ' + esc(w) + '</p>'; }).join('') +
+        '</div></div>';
+    }
+
+    /* 底部按钮与免责声明在 index.html 里已静态写好，这里不再重复生成 */
+    $('#tell-body').innerHTML = html;
+  }
+
+  function goTrack() {
+    if (!state.result) { return; }
+    state.track = ZG.trackBuild(state.result, { span: state.span });
+    renderTell();
+    switchScreen('tell');
+    window.scrollTo(0, 0);
   }
 
   /* ---------------- 保存结果图 ---------------- */
@@ -524,7 +692,7 @@
     $$('.screen').forEach(function (el) {
       el.classList.toggle('active', el.id === 'screen-' + name);
     });
-    document.body.classList.toggle('on-result', name === 'result');
+    document.body.classList.toggle('on-result', name === 'result' || name === 'tell');
     window.scrollTo(0, 0);
   }
 
@@ -533,6 +701,7 @@
     state.values = [];
     state.coins = ['bei', 'bei', 'bei'];
     state.result = null;
+    state.track = null;
     state.busy = false;
     state.mode = 'hand';
     $('#coins').classList.remove('locked');
@@ -603,6 +772,11 @@
       renderCoins();
     });
     $('#btn-to-start').addEventListener('click', function () { switchScreen('start'); });
+
+    $('#btn-track-go').addEventListener('click', goTrack);
+    $('#btn-track-back').addEventListener('click', function () { switchScreen('result'); });
+    $('#btn-tell-back').addEventListener('click', function () { switchScreen('result'); });
+    $('#btn-tell-restart').addEventListener('click', resetAll);
 
     $('#btn-save').addEventListener('click', saveShot);
     $('#btn-restart').addEventListener('click', resetAll);
