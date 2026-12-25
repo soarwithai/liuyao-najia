@@ -5,9 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12100a">
 <meta name="description" content="纳甲六爻排盘与断卦工具：手摇三枚铜钱或电子起卦，按《卜筮正宗》装卦，排八宫世应、纳甲六亲、六神、旬空月破、动变，给出白话断语。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="纳甲六爻 · 卜筮正宗">
+<meta property="og:description" content="手摇三枚铜钱或电子起卦，按京房纳甲装卦：八宫世应、六亲六神、旬空月破、动变，给一段白话断语，再逐日推应期。">
+<meta property="og:url" content="https://soarwithai.github.io/liuyao-najia/">
+<meta property="og:site_name" content="纳甲六爻">
+<meta name="twitter:card" content="summary">
 <title>纳甲六爻 · 卜筮正宗</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231a150d'/%3E%3Crect x='14' y='18' width='36' height='6' rx='2' fill='%23d8b873'/%3E%3Crect x='14' y='30' width='15' height='6' rx='2' fill='%23d8b873'/%3E%3Crect x='35' y='30' width='15' height='6' rx='2' fill='%23d8b873'/%3E%3Crect x='14' y='42' width='36' height='6' rx='2' fill='%23d27061'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=2026122510">
+<link rel="stylesheet" href="css/style.css?v=2026122520">
 </head>
 <body>
 
@@ -106,17 +112,17 @@
   <section class="screen" id="screen-cast">
     <div class="card">
       <p class="sec-title">第 <b id="cast-n">1</b> 次，掷三枚硬币</p>
-      <p class="ask-tip small" id="cast-tip">三枚默认都是「背」，哪枚是「字」就点一下。照实点，然后点「记下这一次」。</p>
+      <p class="ask-tip small" id="cast-tip">三枚先都点一遍：哪枚是「字」就点一下，再点一下变「背」。三枚都点好，才能「记下这一次」。</p>
       <div class="coins" id="coins">
-        <button class="coin" type="button" data-i="0"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
-        <button class="coin" type="button" data-i="1"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
-        <button class="coin" type="button" data-i="2"><span class="coin-face">背</span><span class="coin-sub">点一下变字</span></button>
+        <button class="coin unset" type="button" data-i="0"><span class="coin-face">？</span><span class="coin-sub">点一下是字</span></button>
+        <button class="coin unset" type="button" data-i="1"><span class="coin-face">？</span><span class="coin-sub">点一下是字</span></button>
+        <button class="coin unset" type="button" data-i="2"><span class="coin-face">？</span><span class="coin-sub">点一下是字</span></button>
       </div>
-      <p class="cast-nudge" id="cast-nudge" hidden>有「字」就点一下那枚。</p>
+      <p class="cast-nudge" id="cast-nudge" hidden>三枚都要点：点一下是「字」，再点一下是「背」。</p>
       <p class="cast-result" id="cast-result" hidden></p>
       <div class="cast-actions">
         <button class="btn primary" id="btn-confirm" type="button">记下这一次</button>
-        <button class="btn ghost" id="btn-clear" type="button">重置为三背</button>
+        <button class="btn ghost" id="btn-clear" type="button">清空重选</button>
       </div>
       <p class="switch-line"><button class="link-btn" id="btn-to-start" type="button">← 回上一步</button></p>
     </div>
@@ -132,7 +138,7 @@
     <p class="res-disc">以下按卦理推演，仅供易学文化参考，不构成人生、投资、医疗等任何决策依据。</p>
     <div id="result-body"></div>
     <div class="result-actions">
-      <button class="btn primary" id="btn-save" type="button">长按保存图片</button>
+      <button class="btn primary" id="btn-save" type="button">保存结果图</button>
       <button class="btn ghost" id="btn-restart" type="button">重新起卦</button>
     </div>
   </section>
@@ -181,11 +187,11 @@
 
 <footer class="disclaimer">
   <span>仅供易学文化学习参考，不构成人生、投资、医疗等任何决策依据。</span>
-  <span class="ver">v2026-12-25i</span>
+  <span class="ver">v2026-12-25j</span>
 </footer>
 
 <!-- 结果图预览 -->
-<div class="shot" id="shot" aria-hidden="true">
+<div class="shot" id="shot" role="dialog" aria-modal="true" aria-label="结果图预览" aria-hidden="true">
   <div class="shot-bar">
     <span class="shot-name">结果图</span>
     <button class="shot-x" id="shot-close" type="button" aria-label="关闭">×</button>
@@ -198,11 +204,11 @@
   </div>
 </div>
 
-<script src="js/data/najia.js?v=2026122510"></script>
-<script src="js/data/ganzhi.js?v=2026122510"></script>
-<script src="js/data/duan.js?v=2026122510"></script>
-<script src="js/engine.js?v=2026122510"></script>
-<script src="js/track.js?v=2026122510"></script>
-<script src="js/ui.js?v=2026122510"></script>
+<script src="js/data/najia.js?v=2026122520"></script>
+<script src="js/data/ganzhi.js?v=2026122520"></script>
+<script src="js/data/duan.js?v=2026122520"></script>
+<script src="js/engine.js?v=2026122520"></script>
+<script src="js/track.js?v=2026122520"></script>
+<script src="js/ui.js?v=2026122520"></script>
 </body>
 </html>

@@ -13,14 +13,6 @@
     6: { name: '老阴', moving: true, yin: true, mark: '×' }
   };
 
-  /* 一次掷三枚：一背两面为字？这里按三枚各一半，背为 1、字为 0 */
-  ZG.toss = function () {
-    var back = 0;
-    for (var i = 0; i < 3; i++) { if (Math.random() < 0.5) { back++; } }
-    var value = back === 3 ? 9 : back === 2 ? 8 : back === 1 ? 7 : 6;
-    return { back: back, value: value };
-  };
-
   /* ---------------- 起卦：把六个 6/7/8/9 装成一卦 ---------------- */
   ZG.build = function (opts) {
     var values = opts.values.slice(0);

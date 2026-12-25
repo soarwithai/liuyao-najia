@@ -8,8 +8,8 @@
   var CAT_ORDER = ['ce', 'cw', 'lo', 'he', 'ho', 'ch', 'no'];
 
   var state = {
-    catKey: 'ce',
-    coins: ['bei', 'bei', 'bei'],
+    catKey: 'no',
+    coins: [null, null, null],
     values: [],
     result: null,
     date: null,
@@ -24,22 +24,51 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  /* ---------------- 类别 ---------------- */
-  function renderCats() {
-    var row = $('#cat-row');
-    row.innerHTML = CAT_ORDER.map(function (k) {
-      var c = ZG.catOf(k);
-      return '<button type="button" class="cat-chip' + (state.catKey === k ? ' on' : '') +
-        '" data-cat="' + k + '">' + esc(c.n) + '</button>';
-    }).join('');
+  /* ---------------- 类别：单选，带 radio 语义与方向键 ---------------- */
+  function paintCats() {
     $$('#cat-row .cat-chip').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.catKey = b.getAttribute('data-cat');
-        renderCats();
-      });
+      var on = b.getAttribute('data-cat') === state.catKey;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.setAttribute('tabindex', on ? '0' : '-1');
     });
     var cat = ZG.catOf(state.catKey);
     $('#cat-note').textContent = cat.brief + '——' + cat.says;
+  }
+
+  function pickCat(k, focus) {
+    state.catKey = k;
+    paintCats();
+    if (focus) {
+      var b = $('#cat-row .cat-chip[data-cat="' + k + '"]');
+      if (b) { b.focus(); }
+    }
+  }
+
+  function renderCats() {
+    var row = $('#cat-row');
+    if (!row.children.length) {
+      row.innerHTML = CAT_ORDER.map(function (k) {
+        var c = ZG.catOf(k);
+        return '<button type="button" role="radio" aria-checked="false" tabindex="-1"' +
+          ' class="cat-chip" data-cat="' + k + '">' + esc(c.n) + '</button>';
+      }).join('');
+      $$('#cat-row .cat-chip').forEach(function (b) {
+        b.addEventListener('click', function () { pickCat(b.getAttribute('data-cat'), false); });
+      });
+      row.addEventListener('keydown', function (e) {
+        var keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
+        if (keys.indexOf(e.key) < 0) { return; }
+        e.preventDefault();
+        var i = CAT_ORDER.indexOf(state.catKey);
+        if (e.key === 'Home') { i = 0; }
+        else if (e.key === 'End') { i = CAT_ORDER.length - 1; }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { i = (i + 1) % CAT_ORDER.length; }
+        else { i = (i - 1 + CAT_ORDER.length) % CAT_ORDER.length; }
+        pickCat(CAT_ORDER[i], true);
+      });
+    }
+    paintCats();
   }
 
   /* ---------------- 时间 ---------------- */
@@ -50,7 +79,8 @@
   }
   function hourBucket(h) {
     if (h === 23) { return 23; }
-    return h - (h % 2 === 1 ? 1 : 0);
+    if (h === 0) { return 0; }
+    return h % 2 === 0 ? h - 1 : h;
   }
   function setTimeNow() {
     var d = new Date();
@@ -79,15 +109,27 @@
   }
 
   /* ---------------- 手摇 ---------------- */
+  var COIN_CN = ['一', '二', '三'];
+  function coinsReady() {
+    return state.coins.every(function (f) { return f === 'zi' || f === 'bei'; });
+  }
   function renderCoins() {
     $$('#coins .coin').forEach(function (b, i) {
-      var zi = state.coins[i] === 'zi';
+      var f = state.coins[i];
+      var zi = f === 'zi';
       b.classList.toggle('zi', zi);
-      $('.coin-face', b).textContent = zi ? '字' : '背';
-      $('.coin-sub', b).textContent = state.mode === 'auto' ? '' : (zi ? '点一下变背' : '点一下变字');
+      b.classList.toggle('unset', !f);
+      $('.coin-face', b).textContent = f ? (zi ? '字' : '背') : '？';
+      $('.coin-sub', b).textContent = state.mode === 'auto'
+        ? ''
+        : (f ? (zi ? '点一下变背' : '点一下变字') : '点一下是字');
+      b.setAttribute('aria-label', '第' + COIN_CN[i] + '枚：' +
+        (state.mode === 'auto' ? '由程序摇出' : (f ? (zi ? '字面' : '背面') + '，点一下切换' : '未选，点一下是字')));
     });
     var n = state.values.length + 1;
     $('#cast-n').textContent = n > 6 ? 6 : n;
+    var sure = $('#btn-confirm');
+    if (sure) { sure.disabled = state.mode !== 'auto' && !coinsReady(); }
   }
 
   function renderMini() {
@@ -108,19 +150,32 @@
 
   function yaoHtml(isYang, moving, dim) {
     var cls = 'yao ' + (isYang ? 'yang' : 'yin') + (moving ? ' moving' : '') + (dim ? ' dim' : '');
-    return '<span class="' + cls + '"><i></i><i></i></span>';
+    return '<span class="' + cls + '"><i></i><i></i></span>' +
+      '<span class="sr-only">' + (isYang ? '阳爻' : '阴爻') + (moving ? '，会变' : '') + '</span>';
   }
 
   function commitCast() {
     if (state.values.length >= 6) { return; }
+    if (!coinsReady()) {
+      var nd = $('#cast-nudge');
+      nd.hidden = false;
+      nd.textContent = '三枚都要点一遍：点一下是「字」，再点一下变「背」。';
+      return;
+    }
+    var faces = state.coins.slice(0);
     var back = 0;
-    state.coins.forEach(function (c) { if (c === 'bei') { back++; } });
+    faces.forEach(function (c) { if (c === 'bei') { back++; } });
     var value = back === 3 ? 9 : back === 2 ? 8 : back === 1 ? 7 : 6;
+    var meta = ZG.VALUE_META[value];
     state.values.push(value);
-    state.coins = ['bei', 'bei', 'bei'];
+    state.coins = [null, null, null];
     $('#cast-nudge').hidden = true;
     renderCoins();
     renderMini();
+    var box = $('#cast-result');
+    box.hidden = false;
+    box.innerHTML = '三枚：' + faces.map(function (f) { return f === 'bei' ? '背' : '字'; }).join(' ') +
+      ' → <b>' + value + ' ' + esc(meta.name) + '</b>' + (meta.moving ? '，这一爻会变' : '，这一爻不变');
     if (state.values.length === 6) {
       finish();
     }
@@ -166,7 +221,6 @@
   }
 
   /* ---------------- 结果页 ---------------- */
-  function esc2(s) { return esc(s); }
 
   function renderResult() {
     var plan = state.result;
@@ -185,7 +239,7 @@
 
     var html = '';
     html += '<div class="res-head">' +
-      '<p class="res-name">' + esc(h.name) + '</p>' +
+      '<h2 class="res-name">' + esc(h.name) + '</h2>' +
       '<p class="res-sub">' + marks.join(' · ') + '</p>' +
       '<p class="res-sub">' + plan.yearGZ + '年 ' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时' +
       ' · 旬空 ' + plan.kong.join('') +
@@ -238,7 +292,8 @@
       (a.yongLq === '世' ? '世爻（代表你自己）' : a.yongLq + '（' + a.yongRole + '）') +
       (a.yong.kind === 'fu' ? '　—　不上卦，伏于' + a.yong.host.posName + '之下' : '') +
       (a.yong.kind === 'none' ? '　—　本卦未见' : '') +
-      '</p>';
+      '</p>' +
+      (plan.moving.length ? '<p class="pan-foot">变卦那一列的六亲，仍按本卦之宫起，不按变卦自己的宫。</p>' : '');
     html += '</div>';
 
     html += '<div class="duan">' +
@@ -255,7 +310,7 @@
       '<p><b>八宫与世应。</b>六十四卦按京房八宫排：乾、坎、艮、震、巽、离、坤、兑各有八卦，本宫卦世在六爻，一世卦世在初爻，依次到五世，再加游魂（世在四爻）与归魂（世在三爻）。应与世相隔三位。世代表求测人自己，应代表对方或所问之事。</p>' +
       '<p><b>纳甲。</b>乾纳甲壬、坤纳乙癸，震纳庚、巽纳辛、坎纳戊、离纳己、艮纳丙、兑纳丁。下卦取内三爻、上卦取外三爻，得每一爻的干支。干支定五行，五行与卦宫五行相比，定出六亲。</p>' +
       '<p><b>六亲。</b>生我者父母，我生者子孙，克我者官鬼，我克者妻财，同我者兄弟。卦宫五行为「我」。</p>' +
-      '<p><b>日月与旬空。</b>月建按节气定，日辰按干支推。爻与月建相冲为月破，落入当日旬空为旬空。日辰冲爻为暗动或日破，要看该爻旺衰。</p>' +
+      '<p><b>日月与旬空。</b>月建按节气定，日辰按干支推。爻与月建相冲为月破，落入当日旬空为旬空。日辰冲爻为暗动或日破，要看该爻旺衰。月建用的是固定的节气日（小寒 1/6、立春 2/4、惊蛰 3/6……），交节前后一日请以当年实际节气为准。</p>' +
       '<p><b>动变。</b>老阳（三背，9）变阴，老阴（三字，6）变阳，变出的那一爻，六亲仍按本卦之宫来定——六亲是整盘一套，换了宫就会出现同一卦里同一支既是兄弟又是官鬼的矛盾。再看五行与原来这一爻的关系，便有回头生、回头克、化进、化退、化空、化墓、泄气这些说法。</p>' +
       '<p><b>取用。</b>问财看妻财，问功名看官鬼，问文书看父母，问病看官鬼与子孙；不分类别则以世爻为我、应爻为彼。用神不上卦时，取本宫纯卦同位的六亲作伏神。</p>' +
       '</div></details>';
@@ -305,16 +360,30 @@
       state.result.analysis && state.result.analysis.yongLq === '官鬼');
   }
 
-  function renderOpts() {
-    var disease = isDiseaseAsk();
+  function optDesc(o, disease) {
+    if (disease) {
+      if (o.k === 'time') { return '症状变化与复诊的传统应期参考：逐日看值日、冲、合、填实、出空'; }
+      if (o.k === 'dir') { return '方位只作传统象征，不代表就医方向或治疗效果'; }
+      if (o.k === 'rel') { return '病爻、子孙医药、世爻与动爻之间的关系'; }
+      if (o.k === 'fix') { return '就医、复诊、用药、作息与家属协助；日期和方位仅作参考'; }
+    }
+    if (o.k !== 'fix') { return o.d; }
+    var parts = [];
+    if (state.sel.time) { parts.push('避时、就时'); }
+    if (state.sel.dir) { parts.push('避方'); }
+    parts.push('借力、通关、守成');
+    return '偏凶时怎么退：' + parts.join('、');
+  }
+
+  function buildOpts() {
     var row = $('#opt-row');
+    if (row.children.length) { return; }
     row.innerHTML = TRACK_OPTS.map(function (o) {
-      var on = !!state.sel[o.k];
-      return '<button type="button" class="cat-chip opt-chip' + (on ? ' on' : '') +
-        '" data-opt="' + o.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      return '<button type="button" class="cat-chip opt-chip" data-opt="' + o.k +
+        '" aria-pressed="false">' +
         '<span class="opt-mark" aria-hidden="true"></span>' +
-        '<span class="opt-text"><b>' + esc(o.n) + '</b><small>' + esc(optDesc(o)) + '</small></span>' +
-        '<span class="opt-state">' + (on ? '显示' : '不显示') + '</span></button>';
+        '<span class="opt-text"><b>' + esc(o.n) + '</b><small></small></span>' +
+        '<span class="opt-state">不显示</span></button>';
     }).join('');
     $$('#opt-row .opt-chip').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -323,31 +392,43 @@
         renderOpts();
       });
     });
+    var srow = $('#span-row');
+    srow.innerHTML = SPANS.map(function (s) {
+      return '<button type="button" class="cat-chip" data-span="' + s.v + '" aria-pressed="false">' + s.n + '</button>';
+    }).join('');
+    $$('#span-row .cat-chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!state.sel.time) { return; }
+        state.span = parseInt(b.getAttribute('data-span'), 10);
+        renderOpts();
+      });
+    });
+  }
+
+  function renderOpts() {
+    buildOpts();
+    var disease = isDiseaseAsk();
+    $$('#opt-row .opt-chip').forEach(function (b) {
+      var k = b.getAttribute('data-opt');
+      var o = null;
+      TRACK_OPTS.forEach(function (x) { if (x.k === k) { o = x; } });
+      var on = !!state.sel[k];
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      $('.opt-text small', b).textContent = optDesc(o, disease);
+      $('.opt-state', b).textContent = on ? '显示' : '不显示';
+    });
     var on = selectedOpts();
     var count = on.length;
     var countEl = $('#opt-count');
     if (countEl) {
       countEl.textContent = '已选 ' + count + '/' + TRACK_OPTS.length + ' 项';
     }
-    function optDesc(o) {
-      if (disease) {
-        if (o.k === 'time') { return '症状变化与复诊的传统应期参考：逐日看值日、冲、合、填实、出空'; }
-        if (o.k === 'dir') { return '方位只作传统象征，不代表就医方向或治疗效果'; }
-        if (o.k === 'rel') { return '病爻、子孙医药、世爻与动爻之间的关系'; }
-        if (o.k === 'fix') { return '就医、复诊、用药、作息与家属协助；日期和方位仅作参考'; }
-      }
-      if (o.k !== 'fix') { return o.d; }
-      var parts = [];
-      if (state.sel.time) { parts.push('避时、就时'); }
-      if (state.sel.dir) { parts.push('避方'); }
-      parts.push('借力、通关、守成');
-      return '偏凶时怎么退：' + parts.join('、');
-    }
     var note = $('#opt-note');
     note.classList.toggle('warn', count === 0);
     note.textContent = count
       ? '金色实线、标“显示”的项目才会出现在下一页；灰色虚线、标“不显示”的项目不会出现。当前只显示：' +
-        on.map(function (o) { return o.n + '：' + optDesc(o); }).join('　｜　')
+        on.map(function (o) { return o.n + '：' + optDesc(o, disease); }).join('　｜　')
       : '一项都没选：请先点亮至少一项。灰色“不显示”的时间、方位、关系或化解不会出现在下一页。';
     if (disease) {
       note.textContent += '健康问事的时间、方位仅为传统象征，不能替代就医、检查和医嘱。';
@@ -369,17 +450,12 @@
           : '从起卦的第二天起算，逐日排出干支，再对条件。近事看日，远事看月，两头都给你。')
         : '未点亮「时间窗口」时，不计算具体日期，范围选择暂时不用。';
     }
-    var srow = $('#span-row');
-    srow.innerHTML = SPANS.map(function (s) {
-      return '<button type="button" class="cat-chip' + (state.span === s.v ? ' on' : '') +
-        '" data-span="' + s.v + '"' + (timeOn ? '' : ' disabled aria-disabled="true"') + '>' + s.n + '</button>';
-    }).join('');
     $$('#span-row .cat-chip').forEach(function (b) {
-      b.addEventListener('click', function () {
-        if (!timeOn) { return; }
-        state.span = parseInt(b.getAttribute('data-span'), 10);
-        renderOpts();
-      });
+      var onSpan = parseInt(b.getAttribute('data-span'), 10) === state.span;
+      b.classList.toggle('on', onSpan);
+      b.setAttribute('aria-pressed', onSpan ? 'true' : 'false');
+      b.disabled = !timeOn;
+      b.setAttribute('aria-disabled', timeOn ? 'false' : 'true');
     });
   }
 
@@ -405,7 +481,7 @@
       meta.push('推演范围：自次日起 ' + t.span + ' 天');
     }
     html += '<div class="res-head">' +
-      '<p class="res-name">' + esc(plan.primary.name) + ' · 推演</p>' +
+      '<h2 class="res-name">' + esc(plan.primary.name) + ' · 推演</h2>' +
       '<p class="res-sub">' + esc(meta.join('　·　')) + '</p>' +
       '<p class="res-sub">本次只看：' + esc(selectedOpts().map(function (o) { return o.n; }).join('、')) + '</p>' +
       '</div>';
@@ -429,13 +505,13 @@
               t.fill.days + ' 天后）' + t.fill.zhi + '爻值日，是空爻填实的时点');
           }
         }
-        if (t.chuYue) {
+        if (t.chuYue && t.yong.po) {
           html += kv('出月', t.chuYue.date + '（' + t.chuYue.gz + '，' + t.chuYue.week + '，' +
-            t.chuYue.days + ' 天后，交「' + t.chuYue.to + '」月）');
+            t.chuYue.days + ' 天后，交「' + t.chuYue.to + '」月）用神月破，出了这个月才算过去');
         }
         if (t.months && t.months.length) {
           html += kv('远期同气之月', t.months.map(function (m) {
-            return m.year + '年' + m.month + '月（' + m.gz + '，' + m.why + '）';
+            return m.year + '年' + m.label + '（' + m.gz + '，' + m.why + '）';
           }).join('　·　'));
         }
       }
@@ -546,7 +622,7 @@
   }
 
   /* ---------------- 结果图生成与长按保存 ---------------- */
-  var shotState = { canvas: null, name: '' };
+  var shotState = { canvas: null, name: '', breaks: [] };
 
   function wrapText(str, fontSize, maxWidth) {
     var per = Math.max(1, Math.floor(maxWidth / fontSize));
@@ -564,13 +640,13 @@
   function buildShotSvg() {
     var plan = state.result, a = plan.analysis, h = plan.primary, ch = plan.changed;
     var W = 750, PAD = 44, INNER = W - PAD * 2;
-    var parts = [], y = 0;
+    var parts = [], y = 0, breaks = [];     /* breaks：可以安全落页的地方，PDF 分页只用这些位置 */
     function text(str, x, size, color, opts) {
       opts = opts || {};
       return '<text x="' + x + '" y="' + opts.y + '" font-size="' + size + '" fill="' + color +
         '" font-family="-apple-system,PingFang SC,Microsoft YaHei,sans-serif"' +
         (opts.weight ? ' font-weight="' + opts.weight + '"' : '') +
-        (opts.anchor ? ' text-anchor="' + opts.anchor + '"' : '') + '>' + esc2(str) + '</text>';
+        (opts.anchor ? ' text-anchor="' + opts.anchor + '"' : '') + '>' + esc(str) + '</text>';
     }
     function line(x1, y1, x2, y2, color) {
       return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 +
@@ -603,8 +679,7 @@
       });
     y += 26;
     parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
-
-    /* 排盘表 */
+    breaks.push(y + 8);
     var colShen = PAD + 4, colBen = PAD + 62, colShi = PAD + 330, colBian = PAD + 360;
     y += 22;
     parts.push(text('六神', colShen, 11, '#9a938a', { y: y }));
@@ -631,9 +706,11 @@
         y += 18;
         parts.push(text('伏 ' + l.fu.map(function (f) { return f.lq + ' ' + f.zhi + f.wx; }).join('　'), colBen, 11, '#a4885c', { y: y }));
       }
+      breaks.push(y + 13);
     }
     y += 26;
     parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
+    breaks.push(y + 8);
 
     /* 断语要点 */
     y += 26;
@@ -651,12 +728,14 @@
       wrapText(para, size, INNER).forEach(function (ln) {
         parts.push(text(ln, PAD, size, idx === 0 ? '#2c2a26' : '#3f3a32', { y: y }));
         y += 26;
+        breaks.push(y - 13);
       });
       y += 4;
     });
 
     y += 10;
     parts.push(line(PAD, y, W - PAD, y, '#e6dfd1'));
+    breaks.push(y + 8);
     y += 24;
     parts.push(text('断法：以《卜筮正宗》取用神，看日月旺衰与动变世应。', PAD, 11, '#9a938a', { y: y }));
     y += 4;
@@ -665,7 +744,8 @@
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H +
       '" viewBox="0 0 ' + W + ' ' + H + '"><rect width="' + W + '" height="' + H + '" fill="#fffdf8"/>' +
       parts.join('') + '</svg>';
-    return { svg: svg, w: W, h: H };
+    breaks.sort(function (p, q) { return p - q; });
+    return { svg: svg, w: W, h: H, breaks: breaks };
   }
 
   function renderShotCanvas(cb) {
@@ -680,21 +760,45 @@
       ctx.fillStyle = '#fffdf8';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      shotState.breaks = (built.breaks || []).map(function (b) { return b * scale; });
       cb(canvas);
     };
     img.onerror = function () { cb(null); };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(built.svg);
   }
 
-  function pdfFromJpeg(jpeg, w, h) {
+  function pdfFromJpeg(jpeg, w, h, breaks) {
     function bytesOf(str) {
       var a = new Uint8Array(str.length);
       for (var i = 0; i < str.length; i++) { a[i] = str.charCodeAt(i) & 0xff; }
       return a;
     }
     var PW = 595.28, PH = 841.89;
-    var ih = h * PW / w;
-    var pages = Math.max(1, Math.ceil(ih / PH));
+    var PX = PW / w;                 /* 图片像素 → PDF 点 */
+    var ih = h * PX;
+    var maxSeg = PH / PX;            /* 一页最多装多少图片像素 */
+    /* 只在这些「行与行之间」的位置落页，避免把某一爻或某行字切成两半 */
+    var pts = [0];
+    (breaks || []).forEach(function (b) {
+      b = Math.round(Math.max(1, Math.min(h - 1, b)) * 100) / 100;
+      if (b > pts[pts.length - 1] + 1) { pts.push(b); }
+    });
+    pts.push(h);
+    var segs = [], cur = 0;
+    while (h - cur > maxSeg) {
+      var cut = cur + maxSeg;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i] > cur && pts[i] <= cur + maxSeg) { cut = pts[i]; }
+      }
+      segs.push([cur, cut]);
+      cur = cut;
+    }
+    segs.push([cur, h]);
+    if (segs.length > 1 && (segs[segs.length - 1][1] - segs[segs.length - 1][0]) < 24) {
+      segs[segs.length - 2][1] = segs[segs.length - 1][1];
+      segs.pop();
+    }
+    var pages = segs.length;
     var kids = [], k;
     for (k = 0; k < pages; k++) { kids.push((4 + k) + ' 0 R'); }
     var bodies = [];
@@ -704,13 +808,13 @@
     add('<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h +
       ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>', jpeg);
     for (k = 0; k < pages; k++) {
-      var phk = Math.round(Math.min(PH, ih - k * PH) * 100) / 100;
+      var phk = Math.round((segs[k][1] - segs[k][0]) * PX * 100) / 100;
       add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + phk + ']' +
         ' /Resources << /XObject << /Im0 3 0 R >> >> /Contents ' + (4 + pages + k) + ' 0 R >>');
     }
     for (k = 0; k < pages; k++) {
-      var ph = Math.round(Math.min(PH, ih - k * PH) * 100) / 100;
-      var shift = Math.round((k * PH + ph - ih) * 100) / 100;
+      var ph = Math.round((segs[k][1] - segs[k][0]) * PX * 100) / 100;
+      var shift = Math.round((segs[k][1] * PX - ih) * 100) / 100;
       var content = 'q 0 0 ' + PW + ' ' + ph + ' re W n 1 0 0 1 0 ' + shift +
         ' cm ' + PW + ' 0 0 ' + Math.round(ih * 100) / 100 + ' 0 0 cm /Im0 Do Q';
       add('<< /Length ' + content.length + ' >>', bytesOf(content));
@@ -752,22 +856,45 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
+  var shotLastFocus = null;
   function openShot() {
     if (!shotState.canvas) { return; }
     var shot = $('#shot');
-    $('#shot-img').src = shotState.dataUrl;
+    shotLastFocus = document.activeElement;
+    var img = $('#shot-img');
+    var pl = state.result;
+    img.src = shotState.dataUrl;
+    img.alt = pl
+      ? '起卦结果图：' + pl.primary.name + (pl.moving.length ? '，变 ' + pl.changed.name : '，六爻安静')
+      : '起卦结果图';
     shot.classList.add('show');
     shot.setAttribute('aria-hidden', 'false');
     document.body.classList.add('no-scroll');
+    var mainEl = document.querySelector('main');
+    if (mainEl) {
+      mainEl.setAttribute('aria-hidden', 'true');
+      if ('inert' in mainEl) { mainEl.inert = true; }
+    }
     var body = $('#shot-body');
     if (body) { body.scrollTop = 0; }
+    setTimeout(function () {
+      var x = $('#shot-close');
+      if (x) { x.focus(); }
+    }, 30);
   }
   function closeShot() {
     var shot = $('#shot');
-    if (!shot) { return; }
+    if (!shot || !shot.classList.contains('show')) { return; }
     shot.classList.remove('show');
     shot.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('no-scroll');
+    var mainEl = document.querySelector('main');
+    if (mainEl) {
+      mainEl.removeAttribute('aria-hidden');
+      if ('inert' in mainEl) { mainEl.inert = false; }
+    }
+    if (shotLastFocus && shotLastFocus.focus) { shotLastFocus.focus(); }
+    shotLastFocus = null;
   }
 
   function saveShot() {
@@ -802,8 +929,8 @@
   function shotPdf() {
     if (!shotState.canvas) { return; }
     try {
-      download(pdfFromJpeg(jpegBytesOf(shotState.canvas), shotState.canvas.width, shotState.canvas.height),
-        shotState.name + '.pdf');
+      download(pdfFromJpeg(jpegBytesOf(shotState.canvas), shotState.canvas.width, shotState.canvas.height,
+        shotState.breaks), shotState.name + '.pdf');
     } catch (e) {
       $('#shot-tip').textContent = '这个浏览器生成 PDF 失败，请改用「保存图片」。';
     }
@@ -816,12 +943,21 @@
     });
     document.body.classList.toggle('on-result', name === 'result' || name === 'tell');
     window.scrollTo(0, 0);
+    /* 切页后把焦点带到新页的标题上，读屏才知道换了一屏 */
+    var cur = $('#screen-' + name);
+    if (cur) {
+      var t = cur.querySelector('.res-name, .sec-title');
+      if (t) {
+        t.setAttribute('tabindex', '-1');
+        try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); }
+      }
+    }
   }
 
   function resetAll() {
     closeShot();
     state.values = [];
-    state.coins = ['bei', 'bei', 'bei'];
+    state.coins = [null, null, null];
     state.result = null;
     state.track = null;
     state.sel = { time: 1, dir: 1, rel: 1, fix: 1 };
@@ -830,6 +966,7 @@
     state.mode = 'hand';
     $('#coins').classList.remove('locked');
     $('#cast-result').hidden = true;
+    $('#cast-nudge').hidden = true;
     renderCoins();
     renderMini();
     switchScreen('start');
@@ -839,12 +976,12 @@
     state.mode = mode === 'auto' ? 'auto' : 'hand';
     state.busy = false;
     state.values = [];
-    state.coins = ['bei', 'bei', 'bei'];
+    state.coins = [null, null, null];
     $('#cast-nudge').hidden = true;
     var auto = state.mode === 'auto';
     $('#cast-tip').textContent = auto
       ? '点「摇这一次」，三枚由程序摇出；摇六次，六个数字依次成六爻。'
-      : '三枚默认都是「背」，哪枚是「字」就点一下。照实点，然后点「记下这一次」。';
+      : '三枚先都点一遍：哪枚是「字」就点一下，再点一下变「背」。三枚都点好，才能「记下这一次」。';
     $('#btn-confirm').textContent = auto ? '摇这一次' : '记下这一次';
     $('#btn-clear').hidden = auto;
     $('#coins').classList.toggle('locked', auto);
@@ -874,26 +1011,33 @@
       $('#time-fold').open = false;
     });
 
-    $('#entry-nothing');
     $('#btn-hand').addEventListener('click', function () { enterCast('hand'); });
     $('#btn-auto').addEventListener('click', function () { enterCast('auto'); });
     $('#btn-open-guide').addEventListener('click', function () { switchScreen('guide'); });
     $('#btn-guide-done').addEventListener('click', function () { markGuideSeen(); switchScreen('start'); });
     $('#btn-guide-skip').addEventListener('click', function () { markGuideSeen(); switchScreen('start'); });
 
+    /* 硬币：未选 → 字 → 背 → 未选，三枚都点过才允许记下 */
+    var COIN_CYCLE = { none: 'zi', zi: 'bei', bei: null };
     $$('#coins .coin').forEach(function (btn, i) {
       btn.addEventListener('click', function () {
         if (state.mode === 'auto') { return; }
-        state.coins[i] = state.coins[i] === 'bei' ? 'zi' : 'bei';
+        state.coins[i] = COIN_CYCLE[state.coins[i] || 'none'] || null;
         renderCoins();
+        var nd = $('#cast-nudge');
+        nd.hidden = false;
+        nd.textContent = coinsReady()
+          ? '三枚都点好了？点下面的「记下这一次」。'
+          : '三枚都要点：点一下是「字」，再点一下是「背」。';
       });
     });
     $('#btn-confirm').addEventListener('click', function () {
       if (state.mode === 'auto') { autoToss(); } else { commitCast(); }
     });
     $('#btn-clear').addEventListener('click', function () {
-      state.coins = ['bei', 'bei', 'bei'];
+      state.coins = [null, null, null];
       renderCoins();
+      $('#cast-nudge').hidden = true;
     });
     $('#btn-to-start').addEventListener('click', function () { switchScreen('start'); });
 
@@ -923,7 +1067,23 @@
     $('#shot-pdf').addEventListener('click', shotPdf);
 
     window.addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter') { return; }
+      var shot = $('#shot');
+      var shotOpen = !!(shot && shot.classList.contains('show'));
+      if (shotOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); closeShot(); return; }
+        if (e.key === 'Tab') {
+          var items = $$('#shot button, #shot a[href]').filter(function (el) { return el.offsetParent !== null; });
+          if (!items.length) { return; }
+          var first = items[0], last = items[items.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+        return;
+      }
+      if (e.key !== 'Enter' || e.isComposing) { return; }
+      /* 焦点在按钮、链接、输入框上时，交给控件自己处理，不抢回车 */
+      var t = e.target;
+      if (t && t.closest && t.closest('button, a, input, select, textarea, summary, [contenteditable]')) { return; }
       if ($('#screen-cast').classList.contains('active')) {
         if (state.mode === 'auto') { autoToss(); } else { commitCast(); }
       }

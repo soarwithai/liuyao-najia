@@ -64,6 +64,12 @@
 
   /* 月建对应公历月：寅二月起 */
   var YUE_MONTH = { 寅: 2, 卯: 3, 辰: 4, 巳: 5, 午: 6, 未: 7, 申: 8, 酉: 9, 戌: 10, 亥: 11, 子: 12, 丑: 1 };
+  /* 单说「几月」会差半个月（寅月其实从 2 月 4 日到 3 月 5 日），这里给出所在区间 */
+  var YUE_RANGE = {
+    寅: '2月4日—3月5日', 卯: '3月6日—4月4日', 辰: '4月5日—5月5日', 巳: '5月6日—6月5日',
+    午: '6月6日—7月6日', 未: '7月7日—8月7日', 申: '8月8日—9月7日', 酉: '9月8日—10月7日',
+    戌: '10月8日—11月6日', 亥: '11月7日—12月6日', 子: '12月7日—1月5日', 丑: '1月6日—2月3日'
+  };
 
   /* 一个爻的处境的几个开关，统一在这里读，免得各处口径不一 */
   function readYong(plan) {
@@ -243,7 +249,10 @@
         seen[r.zhi] = 1;
         var mo = YUE_MONTH[r.zhi];
         var yr = plan.date.y + (mo > plan.date.m ? 0 : 1);
-        out.months.push({ zhi: r.zhi, month: mo, year: yr, gz: r.gz, why: r.hit[0].t });
+        out.months.push({
+          zhi: r.zhi, month: mo, year: yr, gz: r.gz, why: r.hit[0].t,
+          label: r.zhi + '月（约 ' + (YUE_RANGE[r.zhi] || mo + '月') + '）'
+        });
       });
       /* 一个月以内不算「远期」，去掉，按时间先后排 */
       out.months = out.months.filter(function (m) {
