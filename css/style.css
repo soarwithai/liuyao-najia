@@ -624,6 +624,12 @@ body.no-scroll { overflow: hidden; }
   padding: 10px 16px 16px;
 }
 .shot-acts .btn { flex: 1; }
+.btn:disabled { opacity: .6; cursor: default; }
+
+/* 手机端直接长按图片保存，不再显示下载按钮 */
+@media (hover: none) {
+  .shot-acts { display: none; }
+}
 
 @media (max-width: 380px) {
   .pan-row { grid-template-columns: 2.2em 1fr 1fr 1.3em; }

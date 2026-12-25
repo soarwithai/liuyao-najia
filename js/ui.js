@@ -261,7 +261,7 @@
 
     html += '<details class="fold"><summary>关于这份断语</summary><div class="fold-body">' +
       '<p>断语是把上面这些规则翻成白话，按《卜筮正宗》的路数取用神、看旺衰、看动变、看世应，给一个落点与宜忌。它不替你决定，也不给分数。</p>' +
-      '<p>同一件事在不同时间起卦，日月不同，结论会不一样，这是正常的。想更贴合自己的情形，可以保存结果图，把图和你要问的具体事一起发给大语言模型再展开。</p>' +
+      '<p>同一件事在不同时间起卦，日月不同，结论会不一样，这是正常的。</p>' +
       '<p>本工具为传统易学文化学习参考，不构成人生、投资、医疗等任何决策依据。</p>' +
       '</div></details>';
 
@@ -432,7 +432,7 @@
     window.scrollTo(0, 0);
   }
 
-  /* ---------------- 保存结果图 ---------------- */
+  /* ---------------- 结果图生成与长按保存 ---------------- */
   var shotState = { canvas: null, name: '' };
 
   function wrapText(str, fontSize, maxWidth) {
@@ -646,6 +646,8 @@
     shot.classList.add('show');
     shot.setAttribute('aria-hidden', 'false');
     document.body.classList.add('no-scroll');
+    var body = $('#shot-body');
+    if (body) { body.scrollTop = 0; }
   }
   function closeShot() {
     var shot = $('#shot');
@@ -657,9 +659,16 @@
 
   function saveShot() {
     if (!state.result) { return; }
+    var btn = $('#btn-save');
+    var original = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '正在生成图片…'; }
     var base = state.result.primary.name;
     renderShotCanvas(function (canvas) {
-      if (!canvas) { return; }
+      if (btn) { btn.disabled = false; btn.textContent = original; }
+      if (!canvas) {
+        window.alert('图片生成失败，请重试。');
+        return;
+      }
       shotState.canvas = canvas;
       shotState.name = '纳甲六爻-' + base;
       shotState.dataUrl = canvas.toDataURL('image/png');
