@@ -93,6 +93,24 @@
     return XUN_KONG[Math.floor(dayIdx / 10)] || [];
   };
 
+  /* 出空：本旬走完，下一旬首日起，空亡解除 */
+  ZG.chuKongAfter = function (y, m, d) {
+    var idx = ZG.dayIndex(y, m, d);
+    var days = 10 - (idx % 10);
+    var dt = new Date(y, m - 1, d + days);
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    return {
+      days: days,
+      date: dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()),
+      gz: ZG.ganzhiName((idx + days) % 60),
+      kong: ZG.xunKong(idx)
+    };
+  };
+  ZG.chuKongText = function (y, m, d) {
+    var k = ZG.chuKongAfter(y, m, d);
+    return k.date + '（' + k.gz + '，' + k.days + ' 天后）';
+  };
+
   /* 六神：按日干起，自初爻往上排 */
   var LIUSHEN = ['青龙', '朱雀', '勾陈', '螣蛇', '白虎', '玄武'];
   ZG.liuShenOf = function (dayGanIdx) {

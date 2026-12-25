@@ -70,15 +70,17 @@
     var a = plan.analysis, y = a.yong;
     var o = {
       kind: y.kind, lq: a.yongLq, zhi: '', wx: '', kong: false, po: false,
-      moving: false, fu: false, hostZhi: '', bian: '', bianKong: false,
+      moving: false, fu: false, hostZhi: '', hostShi: false, bian: '', bianKong: false,
       jin: false, tui: false, mu: '', line: null
     };
     if (y.kind === 'line') {
       var l = y.line;
       o.line = l; o.zhi = l.zhi; o.wx = l.wx; o.kong = l.kong; o.po = l.po; o.moving = l.moving;
+      o.shi = !!l.shi; o.ying = !!l.ying;
       if (l.bian) { o.bian = l.bian.zhi; o.bianKong = l.bian.kong; }
     } else if (y.kind === 'fu') {
       o.fu = true; o.zhi = y.item.zhi; o.wx = y.item.wx; o.hostZhi = y.host.zhi;
+      o.hostShi = !!(y.host && y.host.shi);
       o.kong = plan.kong.indexOf(o.zhi) >= 0;
       o.po = ZG.chongOf(o.zhi) === plan.yueZhi;
     }
@@ -111,11 +113,12 @@
     opt = opt || {};
     var span = opt.span || 30;
     var a = plan.analysis, st = a.st, h = plan.primary;
+    var isDisease = plan.catKey === 'he' && a.yongLq === '官鬼';
     var y = readYong(plan);
     var shi = null, ying = null;
     plan.lines.forEach(function (l) { if (l.shi) { shi = l; } if (l.ying) { ying = l; } });
 
-    var out = { yong: y, span: span, windows: [], chuKong: null, chuYue: null, months: [], dir: null, rel: [], fix: null, warn: [] };
+    var out = { isDisease: isDisease, yong: y, span: span, windows: [], chuKong: null, chuYue: null, months: [], dir: null, rel: [], fix: null, warn: [] };
 
     /* ---------------- 一、时间窗口 ---------------- */
     if (y.kind === 'none') {
@@ -124,12 +127,21 @@
       var startJdn = ZG.jdn(plan.date.y, plan.date.m, plan.date.d);
       var startIdx = plan.dayIdx;
       var heZ = ZG.heOf(y.zhi);
+      var rest = 10 - (startIdx % 10);
+      var fillDays = 0;
+      if (y.kong && y.zhi) {
+        var zhiIdx = ZG.ZHI.indexOf(y.zhi);
+        fillDays = (zhiIdx - (startIdx % 12) + 12) % 12;
+        if (fillDays === 0) { fillDays = 12; }
+      }
+      var kongFilled = false, poFilled = false;
       var list = [];
       var avoid = [];
 
       for (var k = 1; k <= span; k++) {
         var idx = (startIdx + k) % 60;
         var z = ZG.ZHI[idx % 12], w = ZG.ZHI_WX[z];
+        var beforeChu = y.kong && k < rest;
         var pos = 0, neg = 0, hit = [];
         var add = function (n, t) {
           hit.push({ n: n, t: t });
@@ -137,17 +149,28 @@
         };
 
         if (y.kong) {
-          if (z === y.zhi) { add(110, '填实：把空着的这一位补上'); }
-          else if (z === ZG.chongOf(y.zhi)) { add(85, '冲空：把虚位撞开'); }
-          else if (z === heZ) { add(30, '合空：被牵住，只算半个松动'); }
+          if (z === y.zhi) {
+            if (beforeChu) { add(20, '空支当值：本旬尚未出空，仍按空看'); }
+            else if (!kongFilled) { add(110, '填实：出空后再逢空支值日，把空着的这一位补上'); kongFilled = true; }
+            else { add(85, '值日：出空后再逢空支，按值日看'); }
+          } else if (z === ZG.chongOf(y.zhi)) {
+            add(beforeChu ? 85 : 60, beforeChu ? '冲空：本旬内先把虚位撞开' : '冲动：出空后被冲，静里起变');
+          } else if (z === heZ) {
+            add(beforeChu ? 30 : 50, beforeChu ? '合空：被牵住，只算半个松动' : '合起：出空后被合动');
+          }
         } else {
           if (z === y.zhi) { add(90, '值日：用神当值'); }
           if (z === ZG.chongOf(y.zhi)) { add(60, '冲动：静里起变'); }
           if (z === heZ) { add(50, '合起：被人牵动'); }
         }
         if (y.po) {
-          if (z === y.zhi) { add(100, '填实：把这个月的破处补齐'); }
-          if (z === heZ) { add(55, '合破：破处逢合，能缓一口气'); }
+          if (z === y.zhi && !(y.kong && !kongFilled)) {
+            add(poFilled ? 70 : 100, poFilled ? '值日：月破仍在，只作暂时补起' : '补破：月破逢值，把破处暂时补齐');
+            poFilled = true;
+          }
+          if (z === heZ && !(y.kong && beforeChu)) {
+            add(55, y.kong ? '出空后合破：破处逢合，能缓一口气' : '合破：破处逢合，能缓一口气');
+          }
         }
         if (y.fu) {
           if (z === y.zhi) { add(80, '伏神值日：压在下面的东西露头'); }
@@ -188,13 +211,19 @@
       out.mainWindow = top;
       out.avoid = avoid.sort(function (p, q) { return p.k - q.k; }).slice(0, 3);
 
-      /* 出空：本旬走完的那一天起，空就解了 */
-      var rest = 10 - (startIdx % 10);
+      /* 出空：本旬走完，下一旬首日起，空亡解除；填实是空支本身值日 */
       var ck = startJdn + rest;
       out.chuKong = {
         date: fmtDate(ck), week: weekOf(ck), gz: ZG.ganzhiName((startIdx + rest) % 60),
         days: rest, kong: plan.kong.join('、')
       };
+      if (y.kong && y.zhi && fillDays) {
+        var fk = startJdn + fillDays;
+        out.fill = {
+          zhi: y.zhi, date: fmtDate(fk), week: weekOf(fk),
+          gz: ZG.ganzhiName((startIdx + fillDays) % 60), days: fillDays
+        };
+      }
 
       /* 出月：交下一个节，月建一换，月破就过去了 */
       for (var m2 = 1; m2 <= 40; m2++) {
@@ -243,9 +272,26 @@
 
     /* ---------------- 三、互动关系 ---------------- */
     (function () {
-      if (y.zhi && shi && y.lq !== '世') {
+      var yongOnShi = y.kind === 'line' && y.shi;
+      var yongFuOnShi = y.kind === 'fu' && y.hostShi;
+      if (y.zhi && shi && (yongOnShi || yongFuOnShi)) {
+        var t4 = yongOnShi
+          ? (isDisease
+            ? '病爻临世，也可直接理解为病爻就是世爻：病象与自身状态直接相连，重点在规范就医、检查和作息管理。'
+            : '用神临世，也可直接理解为用神就是世爻：这件事的关键在你自己身上，不必先等对方行动。')
+          : (isDisease
+            ? '病爻伏于世爻之下：病象藏在自身状态里，表面可能不明显，需要结合正规检查与复诊观察。'
+            : '用神伏于世爻之下：事情的关键藏在你自己这边，要等飞神被冲或用神透出，才更容易显现。');
+        out.rel.push({ t: '用神与你', p: t4 + '（' + y.zhi + y.wx + ' 对 ' + shi.zhi + shi.wx + '）' });
+      } else if (y.zhi && shi) {
         var t4;
-        if (ZG.sheng(y.wx, shi.wx)) { t4 = '用神生世：这件事本身是往你这边送力的，顺。'; }
+        if (isDisease) {
+          if (ZG.sheng(y.wx, shi.wx)) { t4 = '病爻生世：传统上提示病象容易落到自身，需要留意身体信号并及时检查。'; }
+          else if (ZG.sheng(shi.wx, y.wx)) { t4 = '世生病爻：自身状态可能影响病象，重点是规律作息、规范用药和复查。'; }
+          else if (ZG.ke(y.wx, shi.wx)) { t4 = '病爻克世：病象对自身的压迫感较明显，不宜拖延或硬扛。'; }
+          else if (ZG.ke(shi.wx, y.wx)) { t4 = '世克病爻：自身调理、就医和生活方式调整有制约病象的余地。'; }
+          else { t4 = '病爻与世同气：身体状态与病象相互影响，重点是规范治疗，不凭卦象判断轻重。'; }
+        } else if (ZG.sheng(y.wx, shi.wx)) { t4 = '用神生世：这件事本身是往你这边送力的，顺。'; }
         else if (ZG.sheng(shi.wx, y.wx)) { t4 = '世生用神：是你在往这件事上使劲，出力多、见效慢。'; }
         else if (ZG.ke(y.wx, shi.wx)) { t4 = '用神克世：这件事反过来压你，硬接会吃力。'; }
         else if (ZG.ke(shi.wx, y.wx)) { t4 = '世克用神：你压得住它，主动权在你，但要自己动手去取。'; }
@@ -257,8 +303,16 @@
         if (ZG.sheng(ying.wx, shi.wx)) { t5 = '应生世：对方来就你。'; }
         else if (ZG.sheng(shi.wx, ying.wx)) { t5 = '世生应：你在往对方身上使劲。'; }
         else if (ZG.ke(shi.wx, ying.wx)) { t5 = '世克应：你压得住局面。'; }
-        else if (ZG.ke(ying.wx, shi.wx)) { t5 = '应克世：对方压着你。'; }
+        else if (ZG.ke(ying.wx, shi.wx)) { t5 = '应克世：对方看似压着你。'; }
         else { t5 = '世应同气：谁也不压谁。'; }
+        if (ying.kong) { t5 += '但应爻旬空，这层关系容易暂时悬空，要等出空、填实后再看是否落实。'; }
+        if (ying.po) { t5 += '应爻月破，当前根基不稳，难以形成持续压制。'; }
+        if (ying.dayChong) {
+          var yingWs = ZG.wangShuai(plan.yueZhi, ying.zhi);
+          t5 += (yingWs === '旺' || yingWs === '相')
+            ? '应爻旺相而被日辰冲，属于暗动，可能有突发变化。'
+            : '应爻被日辰冲而无力，属于日破，难以形成实质压力。';
+        }
         out.rel.push({ t: '你与对方', p: t5 });
       }
       var mate = plan.lines.filter(function (l) { return l.moving && !(y.line && l.pos === y.line.pos); });
@@ -267,8 +321,14 @@
           t: '动的那几爻是谁',
           p: mate.map(function (l) {
             var role = LQ_PERSON[l.lq] || l.lq;
-            var rel = ZG.sheng(l.wx, y.wx) ? '生用神，是帮手' : ZG.ke(l.wx, y.wx) ? '克用神，是阻力'
-              : ZG.sheng(y.wx, l.wx) ? '被用神生，是要你分神去顾的一头' : ZG.ke(y.wx, l.wx) ? '被用神克，是你能压住的资源' : '与用神同气，算同路';
+            var rel = isDisease
+              ? (ZG.sheng(l.wx, y.wx) ? '生扶病爻，病气可能得到助力，需要留意症状变化'
+                : ZG.ke(l.wx, y.wx) ? '克制病爻，多对应医药、调理或外部制约力量'
+                  : ZG.sheng(y.wx, l.wx) ? '病爻生它，病气可能有所外泄或分散，仍要以复查为准'
+                    : ZG.ke(y.wx, l.wx) ? '病爻克它，传统上表示病象受到某种牵制'
+                      : '与病爻同气，病气的延续或反复之象较重')
+              : (ZG.sheng(l.wx, y.wx) ? '生用神，是帮手' : ZG.ke(l.wx, y.wx) ? '克用神，是阻力'
+                : ZG.sheng(y.wx, l.wx) ? '被用神生，是要你分神去顾的一头' : ZG.ke(y.wx, l.wx) ? '被用神克，是你能压住的资源' : '与用神同气，算同路');
             return l.posName + '（' + l.lq + l.zhi + '）' + role + '，' + rel;
           }).join('；') + '。'
         });
@@ -283,7 +343,28 @@
 
     /* ---------------- 四、化解（只在偏凶时给） ---------------- */
     var bad = (a.level === 'bad' || a.level === 'leanBad');
-    if (bad) {
+    if (isDisease) {
+      if (bad) {
+        var diseaseFix = [
+          '就医优先：尽快到正规医疗机构检查、复诊或调整治疗方案，不要因卦象、日子或方位延误诊疗；出现剧烈疼痛、呼吸困难、意识异常、出血等紧急信号时立即急诊。',
+          '把病史、症状变化、用药和检查结果整理清楚，就诊时交给医生；不要自行停药、加量、换药或用偏方替代规范治疗。'
+        ];
+        if (out.mainWindow) {
+          diseaseFix.push('时间参考：' + out.mainWindow.date + '（' + out.mainWindow.gz + '，' + out.mainWindow.week +
+            '）前后可留意症状是否变化、是否适合安排复诊；这不是痊愈日期，也不能替代医嘱。');
+        }
+        if (out.dir) {
+          diseaseFix.push('方位象征：方位仅作传统象征，不代表就医方向或治疗效果；优先选择有对应专科能力的正规医院，不必按方位择医。');
+        }
+        diseaseFix.push('医药与帮手：传统上子孙为医药、调理之象，现实中可请医生、药师或家属协助核对方案、陪伴就诊和记录症状。');
+        diseaseFix.push('守身：规律作息、清淡饮食、避免过度劳累和情绪剧烈波动；若症状加重或持续不缓解，不要继续观察等待。');
+        out.fix = diseaseFix;
+      } else if (a.level === 'good' || a.level === 'lean') {
+        out.fix = ['卦象偏向病气减弱或受制约，但不能据此判断痊愈。继续按医嘱治疗、复查和记录症状，不要自行停药。'];
+      } else {
+        out.fix = ['卦象平稳不等于没有病情。保持规范诊疗和规律作息；若症状持续、加重或出现危险信号，应及时就医。'];
+      }
+    } else if (bad) {
       var fix = [];
       if (out.avoid && out.avoid.length) {
         fix.push('避时：' + out.avoid.slice(0, 2).map(function (r) { return r.date + '（' + r.gz + '）'; }).join('、') +
@@ -314,15 +395,25 @@
     if (plan.date.h === 23) {
       out.warn.push('这一卦是 23 点后起的，日辰按当日算；若按晚子时例，日辰应进到次日，旬空也随之变。');
     }
-    if (y.kong) { out.warn.push('用神旬空，空里的日子不作数，要先出空才谈落实。'); }
-    else {
+    if (y.kong) {
+      out.warn.push(isDisease
+        ? '病爻旬空，传统上可理解为病象暂时不显；出空（' + out.chuKong.date + '，' + out.chuKong.gz +
+          '，' + out.chuKong.week + '，' + out.chuKong.days + ' 天后）只作观察参考，不是痊愈日期。'
+        : '用神旬空，空里的日子不作数，出空（' + out.chuKong.date + '，' + out.chuKong.gz +
+          '，' + out.chuKong.week + '，' + out.chuKong.days + ' 天后）后才谈落实。');
+    } else {
       var kongLines = plan.lines.filter(function (l) { return l.kong; });
       if (kongLines.length && out.chuKong) {
         out.warn.push('卦里空着的是' + kongLines.map(function (l) { return l.posName + '（' + l.lq + l.zhi + '）'; }).join('、') +
-          '：空的时候不发力，出空（' + out.chuKong.date + '）之后才作数。');
+          '：空的时候不发力，出空（' + out.chuKong.date + '，' + out.chuKong.gz + '，' + out.chuKong.week +
+          '，' + out.chuKong.days + ' 天后）之后才作数。');
       }
     }
-    if (y.po) { out.warn.push('用神月破，破的这一个月里它最虚，出了这个月才见真章。'); }
+    if (y.po) {
+      out.warn.push(isDisease
+        ? '病爻月破，传统上表示病气受削弱或暂时不稳，仍需正规复诊确认，不能据此判断已经痊愈。'
+        : '用神月破，破的这一个月里它最虚，出了这个月才见真章。');
+    }
 
     return out;
   };

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f7f4ed">
+<meta name="theme-color" content="#12100a">
 <meta name="description" content="纳甲六爻排盘与断卦工具：手摇三枚铜钱或电子起卦，按《卜筮正宗》装卦，排八宫世应、纳甲六亲、六神、旬空月破、动变，给出白话断语。">
 <title>纳甲六爻 · 卜筮正宗</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232c2a26'/%3E%3Crect x='14' y='18' width='36' height='6' rx='2' fill='%23f7f4ed'/%3E%3Crect x='14' y='30' width='15' height='6' rx='2' fill='%23f7f4ed'/%3E%3Crect x='35' y='30' width='15' height='6' rx='2' fill='%23f7f4ed'/%3E%3Crect x='14' y='42' width='36' height='6' rx='2' fill='%23b03a2e'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231a150d'/%3E%3Crect x='14' y='18' width='36' height='6' rx='2' fill='%23d8b873'/%3E%3Crect x='14' y='30' width='15' height='6' rx='2' fill='%23d8b873'/%3E%3Crect x='35' y='30' width='15' height='6' rx='2' fill='%23d8b873'/%3E%3Crect x='14' y='42' width='36' height='6' rx='2' fill='%23d27061'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css?v=2026122510">
 </head>
 <body>
 
@@ -141,8 +141,15 @@
   <section class="screen" id="screen-track">
     <div class="card">
       <p class="sec-title">再往下走一步</p>
-      <p class="ask-tip">断语说的是这一卦的轻与重。这一页把它落到<b>哪一天、往哪边、跟谁有关</b>上。勾你要看的，不勾就跳过。</p>
-      <div class="cat-row" id="opt-row" role="group" aria-label="想细看哪几项"></div>
+      <p class="ask-tip">断语说的是这一卦的轻与重。这一页把它落到<b>哪一天、往哪边、跟谁有关</b>上。点亮哪几项，下一页就只显示哪几项；再点一次可取消。</p>
+      <div class="opt-tools">
+        <span id="opt-count" class="opt-count">已选 4/4 项</span>
+        <span class="opt-actions">
+          <button type="button" class="text-btn" id="opt-all">全选</button>
+          <button type="button" class="text-btn" id="opt-clear">清空</button>
+        </span>
+      </div>
+      <div class="cat-row opt-row" id="opt-row" role="group" aria-label="想细看哪几项" aria-describedby="opt-note"></div>
       <p class="cat-note" id="opt-note">应期按《卜筮正宗》的路数：值日、冲动、合起、填实、出空、冲开墓库，一天一天去对。</p>
     </div>
 
@@ -174,7 +181,7 @@
 
 <footer class="disclaimer">
   <span>仅供易学文化学习参考，不构成人生、投资、医疗等任何决策依据。</span>
-  <span class="ver">v2026-12-25b</span>
+  <span class="ver">v2026-12-25i</span>
 </footer>
 
 <!-- 结果图预览 -->
@@ -184,18 +191,18 @@
     <button class="shot-x" id="shot-close" type="button" aria-label="关闭">×</button>
   </div>
   <div class="shot-body" id="shot-body"><img id="shot-img" alt="起卦结果图"></div>
-  <p class="shot-tip" id="shot-tip">手机长按图片，选「保存图片」即可存到相册；电脑可右键图片另存，或点下方按钮下载。</p>
+  <p class="shot-tip" id="shot-tip"><span class="tip-mobile">手机长按图片，选「保存图片」即可存到相册。</span><span class="tip-desktop">电脑可右键图片另存，或点下方按钮下载。</span></p>
   <div class="shot-acts">
     <button class="btn primary" id="shot-png" type="button">下载 PNG 图片</button>
     <button class="btn ghost" id="shot-pdf" type="button">存为 PDF</button>
   </div>
 </div>
 
-<script src="js/data/najia.js?v=202612253"></script>
-<script src="js/data/ganzhi.js?v=202612253"></script>
-<script src="js/data/duan.js?v=202612253"></script>
-<script src="js/engine.js?v=202612253"></script>
-<script src="js/track.js?v=202612253"></script>
-<script src="js/ui.js?v=202612253"></script>
+<script src="js/data/najia.js?v=2026122510"></script>
+<script src="js/data/ganzhi.js?v=2026122510"></script>
+<script src="js/data/duan.js?v=2026122510"></script>
+<script src="js/engine.js?v=2026122510"></script>
+<script src="js/track.js?v=2026122510"></script>
+<script src="js/ui.js?v=2026122510"></script>
 </body>
 </html>

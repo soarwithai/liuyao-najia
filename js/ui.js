@@ -172,6 +172,7 @@
     var plan = state.result;
     var a = plan.analysis;
     var h = plan.primary, ch = plan.changed;
+    var disease = plan.catKey === 'he' && a.yongLq === '官鬼';
     var shiName = ['本宫卦', '一世卦', '二世卦', '三世卦', '四世卦', '五世卦', '游魂卦', '归魂卦'][h.shiNo];
 
     var marks = [];
@@ -267,8 +268,10 @@
 
     /* 下一页的入口：日子、方位、关系 */
     html += '<div class="card track-entry">' +
-      '<p class="sec-title">还想知道：哪天松动、往哪边、跟谁有关</p>' +
-      '<p class="ask-tip">断语只说了这一卦的底子。应期、方位、人事与化解另开一页，按《卜筮正宗》逐日对着日月看；卦里没有的那一层，它会直说没有，不编。</p>' +
+      '<p class="sec-title">' + (disease ? '还想细看：何时变化、方位象征、病爻关系' : '还想知道：哪天松动、往哪边、跟谁有关') + '</p>' +
+      '<p class="ask-tip">' + (disease
+        ? '断语只说了卦象中的病气强弱。时间、方位、人事与化解另开一页，按《卜筮正宗》逐日对照；它们只作传统参考，不能替代检查、诊断、用药和复诊。'
+        : '断语只说了这一卦的底子。应期、方位、人事与化解另开一页，按《卜筮正宗》逐日对着日月看；卦里没有的那一层，它会直说没有，不编。') + '</p>' +
       '<div class="cast-actions"><button class="btn primary" id="btn-go-track" type="button">继续：时间 · 方位 · 关系</button></div>' +
       '</div>';
 
@@ -282,7 +285,7 @@
     { k: 'time', n: '时间窗口', d: '什么时候松动：逐日对值日、冲、合、填实、出空' },
     { k: 'dir', n: '方位', d: '哪边顺、哪边别扭：取用神与忌神所临之方' },
     { k: 'rel', n: '互动关系', d: '谁在帮你、谁在拦你、与对方谁占先' },
-    { k: 'fix', n: '化解', d: '偏凶时怎么退：避时、避方、借力、通关' }
+    { k: 'fix', n: '化解', d: '偏凶时怎么退：借力、通关、守成；日期和方位条目随对应选项出现' }
   ];
   var SPANS = [{ v: 10, n: '近 10 天' }, { v: 30, n: '一个月' }, { v: 60, n: '两个月' }];
 
@@ -293,31 +296,87 @@
     window.scrollTo(0, 0);
   }
 
+  function selectedOpts() {
+    return TRACK_OPTS.filter(function (o) { return state.sel[o.k]; });
+  }
+
+  function isDiseaseAsk() {
+    return !!(state.result && state.result.catKey === 'he' &&
+      state.result.analysis && state.result.analysis.yongLq === '官鬼');
+  }
+
   function renderOpts() {
+    var disease = isDiseaseAsk();
     var row = $('#opt-row');
     row.innerHTML = TRACK_OPTS.map(function (o) {
-      return '<button type="button" class="cat-chip' + (state.sel[o.k] ? ' on' : '') +
-        '" data-opt="' + o.k + '">' + o.n + '</button>';
+      var on = !!state.sel[o.k];
+      return '<button type="button" class="cat-chip opt-chip' + (on ? ' on' : '') +
+        '" data-opt="' + o.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="opt-mark" aria-hidden="true"></span>' +
+        '<span class="opt-text"><b>' + esc(o.n) + '</b><small>' + esc(optDesc(o)) + '</small></span>' +
+        '<span class="opt-state">' + (on ? '显示' : '不显示') + '</span></button>';
     }).join('');
-    $$('#opt-row .cat-chip').forEach(function (b) {
+    $$('#opt-row .opt-chip').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.getAttribute('data-opt');
         state.sel[k] = state.sel[k] ? 0 : 1;
         renderOpts();
       });
     });
-    var on = TRACK_OPTS.filter(function (o) { return state.sel[o.k]; });
-    $('#opt-note').textContent = on.length
-      ? on.map(function (o) { return o.n + '：' + o.d; }).join('　｜　')
-      : '一项都没勾：那就只剩断语那一页，这里不再多算。';
+    var on = selectedOpts();
+    var count = on.length;
+    var countEl = $('#opt-count');
+    if (countEl) {
+      countEl.textContent = '已选 ' + count + '/' + TRACK_OPTS.length + ' 项';
+    }
+    function optDesc(o) {
+      if (disease) {
+        if (o.k === 'time') { return '症状变化与复诊的传统应期参考：逐日看值日、冲、合、填实、出空'; }
+        if (o.k === 'dir') { return '方位只作传统象征，不代表就医方向或治疗效果'; }
+        if (o.k === 'rel') { return '病爻、子孙医药、世爻与动爻之间的关系'; }
+        if (o.k === 'fix') { return '就医、复诊、用药、作息与家属协助；日期和方位仅作参考'; }
+      }
+      if (o.k !== 'fix') { return o.d; }
+      var parts = [];
+      if (state.sel.time) { parts.push('避时、就时'); }
+      if (state.sel.dir) { parts.push('避方'); }
+      parts.push('借力、通关、守成');
+      return '偏凶时怎么退：' + parts.join('、');
+    }
+    var note = $('#opt-note');
+    note.classList.toggle('warn', count === 0);
+    note.textContent = count
+      ? '金色实线、标“显示”的项目才会出现在下一页；灰色虚线、标“不显示”的项目不会出现。当前只显示：' +
+        on.map(function (o) { return o.n + '：' + optDesc(o); }).join('　｜　')
+      : '一项都没选：请先点亮至少一项。灰色“不显示”的时间、方位、关系或化解不会出现在下一页。';
+    if (disease) {
+      note.textContent += '健康问事的时间、方位仅为传统象征，不能替代就医、检查和医嘱。';
+    }
+    var go = $('#btn-track-go');
+    if (go) {
+      go.disabled = count === 0;
+      go.textContent = count ? '看推演（' + count + ' 项）' : '请先选择一项';
+    }
 
+    var timeOn = !!state.sel.time;
+    var spanCard = $('#span-row') ? $('#span-row').closest('.card') : null;
+    if (spanCard) { spanCard.classList.toggle('is-disabled', !timeOn); }
+    var spanNote = $('#span-note');
+    if (spanNote) {
+      spanNote.textContent = timeOn
+        ? (disease
+          ? '从起卦的第二天起算，逐日排出干支，只作为症状变化、复诊安排的传统参考；就诊时间以医生建议为准。'
+          : '从起卦的第二天起算，逐日排出干支，再对条件。近事看日，远事看月，两头都给你。')
+        : '未点亮「时间窗口」时，不计算具体日期，范围选择暂时不用。';
+    }
     var srow = $('#span-row');
     srow.innerHTML = SPANS.map(function (s) {
       return '<button type="button" class="cat-chip' + (state.span === s.v ? ' on' : '') +
-        '" data-span="' + s.v + '">' + s.n + '</button>';
+        '" data-span="' + s.v + '"' + (timeOn ? '' : ' disabled aria-disabled="true"') + '>' + s.n + '</button>';
     }).join('');
     $$('#span-row .cat-chip').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (!timeOn) { return; }
         state.span = parseInt(b.getAttribute('data-span'), 10);
         renderOpts();
       });
@@ -333,13 +392,22 @@
     var t = state.track;
     var a = plan.analysis;
     var sel = state.sel;
+    var disease = !!t.isDisease;
     var html = '';
 
+    var meta = [
+      plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时',
+      '旬空 ' + plan.kong.join(''),
+      '用神 ' + (t.yong.shi ? '世爻（' + a.yongLq + '）' : a.yongLq) + (t.yong.zhi ? ' ' + t.yong.zhi + t.yong.wx : '（不上卦）'),
+      '断语落点：' + a.levelText
+    ];
+    if (sel.time) {
+      meta.push('推演范围：自次日起 ' + t.span + ' 天');
+    }
     html += '<div class="res-head">' +
       '<p class="res-name">' + esc(plan.primary.name) + ' · 推演</p>' +
-      '<p class="res-sub">' + plan.yueZhi + '月 ' + plan.dayGZ + '日 ' + plan.hourGZ + '时 · 旬空 ' +
-      plan.kong.join('') + ' · 用神 ' + a.yongLq + (t.yong.zhi ? ' ' + t.yong.zhi + t.yong.wx : '（不上卦）') + '</p>' +
-      '<p class="res-sub">断语落点：' + a.levelText + '　·　推演范围：自次日起 ' + t.span + ' 天</p>' +
+      '<p class="res-sub">' + esc(meta.join('　·　')) + '</p>' +
+      '<p class="res-sub">本次只看：' + esc(selectedOpts().map(function (o) { return o.n; }).join('、')) + '</p>' +
       '</div>';
 
     /* 时间 */
@@ -348,14 +416,18 @@
       if (state.result) {
         var mw = t.mainWindow;
         if (mw) {
-          html += '<p class="ask-tip">主窗口：<b>' + mw.date + '</b>（' + mw.gz + '，' + mw.week + '，' + mw.k + ' 天后）<br>' +
-            '这一格为什么最足：' + esc(mw.hit.map(function (h) { return h.t; }).join('；')) + '</p>';
+          html += '<p class="ask-tip">' + (disease ? '传统观察窗口' : '主窗口') + '：<b>' + mw.date + '</b>（' + mw.gz + '，' + mw.week + '，' + mw.k + ' 天后）<br>' +
+            '这一格的卦理依据：' + esc(mw.hit.map(function (h) { return h.t; }).join('；')) + '</p>';
         } else {
-          html += '<p class="ask-tip">这段日子里没有明显的一格，说明事情在这段时间里不会自己给出答案。</p>';
+          html += '<p class="ask-tip">' + (disease ? '这段时间里没有明显的传统应期格，症状变化仍以实际观察和复诊为准。' : '这段日子里没有明显的一格，说明事情在这段时间里不会自己给出答案。') + '</p>';
         }
-        if (t.chuKong) {
+        if (t.yong.kong && t.chuKong) {
           html += kv('出空', t.chuKong.date + '（' + t.chuKong.gz + '，' + t.chuKong.week + '，' +
-            (t.chuKong.days === 0 ? '就是今天' : t.chuKong.days + ' 天后') + '）　空的是 ' + t.chuKong.kong);
+            (t.chuKong.days === 0 ? '就是今天' : t.chuKong.days + ' 天后') + '）本旬结束后空亡解除');
+          if (t.fill) {
+            html += kv('填实', t.fill.date + '（' + t.fill.gz + '，' + t.fill.week + '，' +
+              t.fill.days + ' 天后）' + t.fill.zhi + '爻值日，是空爻填实的时点');
+          }
         }
         if (t.chuYue) {
           html += kv('出月', t.chuYue.date + '（' + t.chuYue.gz + '，' + t.chuYue.week + '，' +
@@ -369,54 +441,91 @@
       }
       if (t.windows.length) {
         html += '<div class="tl">' + t.windows.map(function (r) {
-          var extra = (t.chuKong && r.date === t.chuKong.date) ? '　<b>这天出空</b>' : '';
+          var extra = '';
+          if (t.yong.kong && t.chuKong && r.date === t.chuKong.date) { extra += '　<b>这天出空</b>'; }
+          if (t.fill && r.date === t.fill.date) { extra += '　<b>这天填实</b>'; }
           return '<div class="tl-row' + (r.main ? ' main' : '') + '">' +
             '<div class="tl-date">' + r.date.slice(5) + '<span>' + r.gz + ' ' + r.week + '</span></div>' +
             '<div class="tl-why">' + esc(r.hit.map(function (h) { return h.t; }).join('；')) + extra +
             '<em>' + (((r.pos + (r.neg || 0)) >= 0) ? '＋' : '−') + Math.abs(r.pos + (r.neg || 0)) + '</em></div></div>';
         }).join('') + '</div>';
       }
-      html += '<p class="howto-note">逐日算的是：用神值日、被冲、被合、空亡填实、月破填实、飞神被冲、墓库被冲、忌神当值。分数只用来排先后，不是吉凶表——日子再好，事情本身不成也还是不成。</p>';
+      html += '<p class="howto-note">' + (disease
+        ? '逐日算的是病爻值日、被冲、被合、空亡填实、月破填实、飞神被冲、墓库被冲等传统条件。分数只用于排列传统应期的先后，不代表病情轻重、痊愈时间或诊疗安排；就医和复诊以医生意见为准。'
+        : '逐日算的是：用神值日、被冲、被合、空亡填实、月破填实、飞神被冲、墓库被冲、忌神当值。分数只用来排先后，不是吉凶表——日子再好，事情本身不成也还是不成。') + '</p>';
       html += '</div>';
     }
 
     /* 方位 */
     if (sel.dir) {
       var d = t.dir;
-      html += '<div class="card"><p class="sec-title">方位</p>' + kv('利方', d.good.txt + '（' + d.good.zhi + '，用神所临）');
-      html += kv('借力之方', d.help.txt + (d.help.zhi ? '（' + d.help.zhi + '，原神所临）' : '（原神属' + d.help.wx + '，卦中无此爻）'));
-      html += kv('忌方', d.bad.txt + (d.bad.zhi ? '（' + d.bad.zhi + '，忌神所临）' : '（忌神属' + d.bad.wx + '，卦中无此爻）'));
-      html += kv('远近', d.near ? '用神在内卦：事在近处、自己手上' : '用神在外卦：事在外面，得走出去或托人');
-      html += kv('卦象', d.gua);
-      html += '<p class="howto-note">方位是拿用神、原神、忌神所临的地支兑成八方，给的是一个偏向，不是地图上的死规定。要紧的是其中的关系：往用神那一边谈，别往忌神那一边硬碰。</p></div>';
+      html += '<div class="card"><p class="sec-title">方位</p>';
+      if (!d) {
+        html += '<p class="ask-tip">这一卦的用神不上卦，或没有可定位的地支，方位不能硬定。先回看断语里的世应与用神落点。</p>';
+      } else {
+        html += kv(disease ? '病爻之方（象征）' : '利方', d.good.txt + '（' + d.good.zhi + '，' + (disease ? '病爻所临' : '用神所临') + '）');
+        html += kv(disease ? '医药助力之方（象征）' : '借力之方', d.help.txt + (d.help.zhi ? '（' + d.help.zhi + '，原神所临）' : '（原神属' + d.help.wx + '，卦中无此爻）'));
+        html += kv(disease ? '病气偏重之方（象征）' : '忌方', d.bad.txt + (d.bad.zhi ? '（' + d.bad.zhi + '，忌神所临）' : '（忌神属' + d.bad.wx + '，卦中无此爻）'));
+        html += kv('远近', d.near ? (disease ? '病爻在内卦：更偏向自身、近处与日常状态' : '用神在内卦：事在近处、自己手上') : (disease ? '病爻在外卦：变化可能涉及外部检查、就医或环境' : '用神在外卦：事在外面，得走出去或托人'));
+        html += kv('卦象', d.gua);
+      }
+      html += '<p class="howto-note">' + (disease
+        ? '方位只是传统易学的象征，不代表医院位置、治疗方向或疗效。就医应看专科能力、检查结果和医生建议，不必按方位选择。'
+        : '方位是拿用神、原神、忌神所临的地支兑成八方，给的是一个偏向，不是地图上的死规定。要紧的是其中的关系：往用神那一边谈，别往忌神那一边硬碰。') + '</p></div>';
     }
 
     /* 关系 */
     if (sel.rel) {
-      html += '<div class="card"><p class="sec-title">互动关系</p>' +
-        '<div class="duan">' + t.rel.map(function (r) {
+      html += '<div class="card"><p class="sec-title">互动关系</p>';
+      if (t.rel && t.rel.length) {
+        html += '<div class="duan">' + t.rel.map(function (r) {
           return '<div class="duan-item"><p class="duan-t">' + esc(r.t) + '</p><p class="duan-p">' + esc(r.p) + '</p></div>';
-        }).join('') + '</div></div>';
+        }).join('') + '</div>';
+      } else {
+        html += '<p class="ask-tip">' + (disease ? '这一卦没有可辨的病爻、世应、动爻或六亲关系，不硬编病情轻重或医药效果。' : '这一卦没有可辨的世应、动爻或六亲关系，不硬编谁帮谁、谁拦谁。') + '</p>';
+      }
+      html += '</div>';
     }
 
-    /* 化解 */
+    /* 化解：时间、方位只在对应模块点亮时随化解条目出现，避免未选项带出具体日期或方位 */
     if (sel.fix) {
-      html += '<div class="card"><p class="sec-title">化解</p>' +
-        (t.fix.length === 1 && t.fix[0].indexOf('：') < 0
-          ? '<p class="duan-p">' + esc(t.fix[0]) + '</p>'
-          : '<div class="duan">' + t.fix.map(function (s) {
-            var i = s.indexOf('：');
-            var tt = i > 0 ? s.slice(0, i) : '化解';
-            var pp = i > 0 ? s.slice(i + 1) : s;
-            return '<div class="duan-item"><p class="duan-t">' + esc(tt) + '</p><p class="duan-p">' + esc(pp) + '</p></div>';
-          }).join('') + '</div>') +
-        '<p class="howto-note">化解在《卜筮正宗》里是「补它缺的那一环」，不是改命。真遇到凶，最有用的一条永远是最土的那条：不加码、不催、不赌一口气。</p></div>';
+      var timeFixLabels = { '避时': 1, '就时': 1, '择时': 1, '择日': 1, '应期': 1, '时间参考': 1 };
+      var dirFixLabels = { '避方': 1, '利方': 1, '忌方': 1, '方位': 1, '方位象征': 1 };
+      var fixList = (t.fix || []).filter(function (s) {
+        var i = s.indexOf('：');
+        var label = i > 0 ? s.slice(0, i) : '';
+        if (!sel.time && timeFixLabels[label]) { return false; }
+        if (!sel.dir && dirFixLabels[label]) { return false; }
+        return true;
+      }).map(function (s) {
+        if (!sel.time && s.indexOf('这一卦算不上凶') === 0) {
+          return '这一卦算不上凶，不必化解。真正要防的是把「顺」当成「一定」，先看清条件再动。';
+        }
+        return s;
+      });
+      html += '<div class="card"><p class="sec-title">化解</p>';
+      if (!fixList.length) {
+        html += '<p class="ask-tip">这一卦没有需要单独展开的化解方法；若要看具体时间或方位，请点亮对应选项。</p>';
+      } else if (fixList.length === 1 && fixList[0].indexOf('：') < 0) {
+        html += '<p class="duan-p">' + esc(fixList[0]) + '</p>';
+      } else {
+        html += '<div class="duan">' + fixList.map(function (s) {
+          var i = s.indexOf('：');
+          var tt = i > 0 ? s.slice(0, i) : '化解';
+          var pp = i > 0 ? s.slice(i + 1) : s;
+          return '<div class="duan-item"><p class="duan-t">' + esc(tt) + '</p><p class="duan-p">' + esc(pp) + '</p></div>';
+        }).join('') + '</div>';
+      }
+      html += '<p class="howto-note">' + (disease
+        ? '健康问事中的“化解”只落到正规就医、检查、用药、复查和作息管理；卦象不能替代诊断，也不能用偏方或择日延误治疗。'
+        : '化解在《卜筮正宗》里是「补它缺的那一环」，不是改命。真遇到凶，最有用的一条永远是最土的那条：不加码、不催、不赌一口气。') + '</p></div>';
     }
 
-    /* 必须提醒的几处 */
-    if (t.warn && t.warn.length) {
+    /* 时间口径提醒只在勾选时间窗口时出现，避免未选项带出无关内容 */
+    var warnList = sel.time && t.warn ? t.warn : [];
+    if (warnList.length) {
       html += '<div class="card"><p class="sec-title">这几处先说明</p><div class="duan">' +
-        t.warn.map(function (w) { return '<p class="duan-p">· ' + esc(w) + '</p>'; }).join('') +
+        warnList.map(function (w) { return '<p class="duan-p">· ' + esc(w) + '</p>'; }).join('') +
         '</div></div>';
     }
 
@@ -426,6 +535,10 @@
 
   function goTrack() {
     if (!state.result) { return; }
+    if (!selectedOpts().length) {
+      renderOpts();
+      return;
+    }
     state.track = ZG.trackBuild(state.result, { span: state.span });
     renderTell();
     switchScreen('tell');
@@ -711,6 +824,8 @@
     state.coins = ['bei', 'bei', 'bei'];
     state.result = null;
     state.track = null;
+    state.sel = { time: 1, dir: 1, rel: 1, fix: 1 };
+    state.span = 30;
     state.busy = false;
     state.mode = 'hand';
     $('#coins').classList.remove('locked');
@@ -783,6 +898,20 @@
     $('#btn-to-start').addEventListener('click', function () { switchScreen('start'); });
 
     $('#btn-track-go').addEventListener('click', goTrack);
+    var optAll = $('#opt-all');
+    if (optAll) {
+      optAll.addEventListener('click', function () {
+        TRACK_OPTS.forEach(function (o) { state.sel[o.k] = 1; });
+        renderOpts();
+      });
+    }
+    var optClear = $('#opt-clear');
+    if (optClear) {
+      optClear.addEventListener('click', function () {
+        TRACK_OPTS.forEach(function (o) { state.sel[o.k] = 0; });
+        renderOpts();
+      });
+    }
     $('#btn-track-back').addEventListener('click', function () { switchScreen('result'); });
     $('#btn-tell-back').addEventListener('click', function () { switchScreen('result'); });
     $('#btn-tell-restart').addEventListener('click', resetAll);

@@ -253,6 +253,26 @@
     return Math.round(s * 10) / 10;
   }
 
+  function dayRelationText(st, disease) {
+    if (st.dayChong) {
+      if (disease) {
+        return st.ws === '旺' || st.ws === '相'
+          ? '日辰冲病爻，旺而逢冲，病象容易被引动或反复，不能当成轻症。'
+          : '日辰冲病爻，病气受到冲动，也可能出现突发变化，需以实际症状为准。';
+      }
+      return st.ws === '旺' || st.ws === '相'
+        ? '日辰冲它，旺相逢冲是暗动，事情会自己起变化，是动不是破。'
+        : '日辰冲它，又不得时令，是日破，这一处容易散。';
+    }
+    if (st.daySame) { return disease ? '与病爻同气，病象当天容易得势。' : '与它同气，当天最得力。'; }
+    if (st.dayBi) { return disease ? '与病爻同属一路五行，病气有帮衬。' : '与它同一路五行，算是帮衬，算不得临日。'; }
+    if (st.daySheng) { return disease ? '日辰生病爻，病象得到助长。' : '日辰生它，等于有人托着。'; }
+    if (st.dayLeak) { return disease ? '病爻去生日辰，病气有所外泄，但不能据此判断已经痊愈。' : '它去生日辰，力气往外泄，办起来费神。'; }
+    if (st.dayKe) { return disease ? '日辰克病爻，病气受到压制。' : '日辰克它，当天受压制，办起来发紧。'; }
+    if (st.dayHao) { return disease ? '病爻去克日辰，病气有所耗损，但仍要观察。' : '它去克日辰，耗的是自己的劲，事情压得住但费手。'; }
+    return '不生不克，平平。';
+  }
+
   /* ---------------- 断卦：把卦况翻成人话 ---------------- */
   function analyze(plan) {
     var cat = ZG.catOf(plan.catKey);
@@ -261,12 +281,13 @@
 
     var mainDef = cat.ys[0];
     var yong = pickYong(plan, mainDef.lq);
+    var isDisease = plan.catKey === 'he' && mainDef.lq === '官鬼';
     var st = null, yzhi = '', ywx = '';
 
     if (yong.kind === 'line') {
       st = situation(plan, yong.line);
       yzhi = yong.line.zhi; ywx = yong.line.wx;
-      marks.push('用神 · ' + (mainDef.lq === '世' ? '世爻' : mainDef.lq));
+      marks.push('用神 · ' + (yong.line.shi ? '世爻（' + mainDef.lq + '）' : mainDef.lq));
     } else if (yong.kind === 'fu') {
       yzhi = yong.item.zhi; ywx = yong.item.wx;
       st = situation(plan, {
@@ -286,8 +307,9 @@
     var t1 = '问的什么，看哪一爻';
     var p1 = cat.says + ' ';
     if (yong.kind === 'line') {
-      p1 += (mainDef.lq === '世' ? '世爻在' + yong.line.posName : mainDef.lq + '在' + yong.line.posName) +
-        '（' + yong.line.zhi + ywx + '，' + yong.line.lq + '），' +
+      var yongLabel = yong.line.shi ? '世爻（' + yong.line.lq + '）' : yong.line.lq;
+      p1 += yongLabel + '在' + yong.line.posName +
+        '（' + yong.line.zhi + ywx + '），' +
         (yong.line.moving ? '这一爻自己发动' : '安静不动') + '。';
       if (yong.multi > 1) {
         var others = plan.lines.filter(function (l) {
@@ -308,15 +330,24 @@
           p1 += '兼看' + second.lq + '（' + second.role + '）：在' + s2[0].posName + '，' + s2[0].zhi + s2[0].wx +
             '，' + (s2[0].moving ? '发动' : '安静') + '，月建上「' + ZG.wangShuai(plan.yueZhi, s2[0].zhi) + '」' +
             (s2[0].kong ? '，且旬空' : '') + (s2[0].po ? '，且月破' : '') + '。';
+          if (isDisease && second.lq === '子孙') {
+            if (ZG.ke(s2[0].wx, ywx)) { p1 += '子孙克官鬼，医药、调理或身体恢复的力量能够制约病象。'; }
+            else if (ZG.sheng(s2[0].wx, ywx)) { p1 += '子孙生官鬼，医药助力还没有直接制住病象，需要看具体检查和治疗方案。'; }
+            else if (ZG.sheng(ywx, s2[0].wx)) { p1 += '病爻生子孙，病气向外耗泄，但不能单凭这一点判断已经痊愈。'; }
+            else { p1 += '子孙与病爻不生不克，医药是否得力还要结合实际检查和复诊。'; }
+          }
         } else {
           p1 += '兼看的' + second.lq + '（' + second.role + '）不上卦，这一头先作旁参。';
         }
       }
     } else if (yong.kind === 'fu') {
       p1 += mainDef.lq + '不上卦，伏在' + yong.host.posName + '（' + yong.host.zhi + yong.host.wx + '）之下——' +
-        '所问的东西眼下不摆在明面上，得费些周折才见。';
+        (isDisease ? '病象可能藏而不显，或症状、检查结果尚未完全显现，不能据此说没有问题。' : '所问的东西眼下不摆在明面上，得费些周折才见。');
     } else {
       p1 += '这一卦里找不到' + mainDef.lq + '，先按世应和整体卦象看。';
+    }
+    if (isDisease && yong.kind === 'none') {
+      p1 += '官鬼不上卦，只表示卦中病象不明显，不能替代医学检查；若已有持续症状，仍应就医判断。';
     }
     items.push({ t: t1, p: p1 });
 
@@ -326,20 +357,20 @@
     if (st) {
       var wsTxt = ZG.WS_TEXT[st.ws] || '';
       p2 += '时下' + plan.yueZhi + '月，' + yzhi + ywx + '在月建上' + (st.ws === '旺' ? '当令' : '处于「' + st.ws + '」') +
-        '——' + wsTxt + '。';
-      var strong = (st.ws === '旺' || st.ws === '相');
-      p2 += '日辰是' + plan.dayGZ + '：' +
-        (st.dayChong ? (strong ? '日辰冲它，旺相逢冲是暗动，事情会自己起变化，是动不是破。'
-          : '日辰冲它，又不得时令，是日破，这一处容易散。')
-          : st.daySame ? '与它同气，当天最得力。'
-            : st.dayBi ? '与它同一路五行，算是帮衬，算不得临日。'
-              : st.daySheng ? '日辰生它，等于有人托着。'
-                : st.dayLeak ? '它去生日辰，力气往外泄，办起来费神。'
-                  : st.dayKe ? '日辰克它，当天受压制，办起来发紧。'
-                    : st.dayHao ? '它去克日辰，耗的是自己的劲，事情压得住但费手。'
-                      : '不生不克，平平。');
-      if (st.po) { p2 += '用神又与月建相冲，成了「月破」——这个月里它最虚，事情容易卡在这一处。'; }
-      if (st.kong) { p2 += '它落在旬空里（' + plan.kong.join('、') + '空），眼下是虚位，要等出空才见落实。'; }
+        '——' + (isDisease ? '病爻的旺衰对应病气轻重，' : '') + wsTxt + '。';
+      p2 += '日辰是' + plan.dayGZ + '：' + dayRelationText(st, isDisease);
+      if (st.po) {
+        p2 += isDisease
+          ? '病爻又与月建相冲，成了「月破」，传统上表示病气受削弱或暂时不稳，但不能当作已经痊愈。'
+          : '用神又与月建相冲，成了「月破」——这个月里它最虚，事情容易卡在这一处。';
+      }
+      if (st.kong) {
+        p2 += isDisease
+          ? '病爻落在旬空里（' + plan.kong.join('、') + '空），病象可能暂时不显或不明显；出空在' +
+            ZG.chuKongText(plan.date.y, plan.date.m, plan.date.d) + '，仍要以实际症状和检查为准。'
+          : '它落在旬空里（' + plan.kong.join('、') + '空），眼下是虚位，要等出空（' +
+            ZG.chuKongText(plan.date.y, plan.date.m, plan.date.d) + '）才见落实。';
+      }
     } else {
       p2 += '时下' + plan.yueZhi + '月、日辰' + plan.dayGZ + '，日月只作背景，主要看世应。';
     }
@@ -365,27 +396,31 @@
       var names = plan.moving.map(function (i) { return POS[i]; }).join('、');
       var onlyOne = plan.moving.length === 1;
       p3 = onlyOne ? '这一卦只有' + names + '一处发动。' : '这一卦动的是' + names + '。';
-      if (st && st.moving) { p3 += '用神自己也动，说明这件事正在往前走，不是干等的事。'; }
+      if (st && st.moving) {
+        p3 += isDisease
+          ? '病爻自己发动，病情或症状容易出现变化，需要按医生安排持续观察。'
+          : '用神自己也动，说明这件事正在往前走，不是干等的事。';
+      }
       if (st && st.bian) {
         var b = st.bian;
         p3 += '它化出' + b.zhi + b.wx + '（' + b.lq + '）：';
-        if (b.huiSheng) { p3 += '回头生它，越走越有靠，是好事。'; }
-        else if (b.huiKe) { p3 += '回头克它，等于自己给自己添阻，往后走会反被拖住。'; }
-        else if (b.huiXie) { p3 += '这一位由它生出去，力气往外泄，办起来费神。'; }
-        else if (b.jin) { p3 += '同气顺进，是进神，势头往上。'; }
-        else if (b.tui) { p3 += '同气倒退，是退神，势头往下。'; }
-        else if (b.kong) { p3 += '化出来的这一位落空，事情容易说得多、落得少。'; }
-        else if (b.mu) { p3 += '化入墓库，力量收进去了，宜缓不宜急。'; }
+        if (b.huiSheng) { p3 += isDisease ? '回头生病爻，病气容易得到助长或迁延。' : '回头生它，越走越有靠，是好事。'; }
+        else if (b.huiKe) { p3 += isDisease ? '回头克病爻，病气受到克制，是偏向有利的变化，但不能代替治疗。' : '回头克它，等于自己给自己添阻，往后走会反被拖住。'; }
+        else if (b.huiXie) { p3 += isDisease ? '病爻去生这一位，病气有所外泄，仍需观察是否反复。' : '这一位由它生出去，力气往外泄，办起来费神。'; }
+        else if (b.jin) { p3 += isDisease ? '同气顺进，病气有加重或延续的象。' : '同气顺进，是进神，势头往上。'; }
+        else if (b.tui) { p3 += isDisease ? '同气倒退，病气有减退的象，但仍要复诊确认。' : '同气倒退，是退神，势头往下。'; }
+        else if (b.kong) { p3 += isDisease ? '化出的这一位落空，变化可能不显，也不能据此判断病因。' : '化出来的这一位落空，事情容易说得多、落得少。'; }
+        else if (b.mu) { p3 += isDisease ? '化入墓库，病气有被收住、暂时不显的象，也可能是拖延之象。' : '化入墓库，力量收进去了，宜缓不宜急。'; }
         else { p3 += '与它不生不克，只是换了个位置。'; }
       }
       if (st && st.hurt) {
         p3 += (onlyOne ? '这一爻' : '其中') + st.hurters.map(function (o) { return (onlyOne ? '' : o.posName) + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
-          '发动来克它，是明摆着的阻力。';
+          (isDisease ? '发动克病爻，多对应医药、调理或外部制约力量，是偏向有利的克制。' : '发动来克它，是明摆着的阻力。');
         p3 += weakenNote(st.hurters, plan);
       }
       if (st && st.help) {
         p3 += (onlyOne ? '这一爻' : '其中') + st.helpers.map(function (o) { return (onlyOne ? '' : o.posName) + '（' + o.lq + o.zhi + o.wx + '）'; }).join('、') +
-          '发动生它，是帮手。';
+          (isDisease ? '发动生扶病爻，病气容易得到助力，需要留意症状是否加重。' : '发动生它，是帮手。');
         p3 += weakenNote(st.helpers, plan);
       }
       if (st && st.drain) {
@@ -422,14 +457,39 @@
     if (ZG.sheng(ying.wx, shi.wx)) { p4 += '应生世：对方来就你，事情往你这边靠。'; }
     else if (ZG.sheng(shi.wx, ying.wx)) { p4 += '世生应：是你在往对方身上使劲，出力多，收成慢。'; }
     else if (ZG.ke(shi.wx, ying.wx)) { p4 += '世克应：你压得住局面，主动权在你手上。'; }
-    else if (ZG.ke(ying.wx, shi.wx)) { p4 += '应克世：对方压着你，硬顶不划算。'; }
+    else if (ZG.ke(ying.wx, shi.wx)) { p4 += '应克世：对方看似压着你，硬顶不划算。'; }
     else { p4 += '世应同气：彼此分量差不多，谁也不压谁。'; }
+    /* 应爻空、破、日冲时，不能只按旺相的应爻下断语 */
+    if (ying.kong) { p4 += '但应爻旬空，对方的态度、承诺或阻力眼下容易悬空，等出空、填实后再看是否落实。'; }
+    if (ying.po) { p4 += '应爻月破，这一方当前根基不稳，难以形成持续压制。'; }
+    if (ying.dayChong) {
+      var yingDayWs = ZG.wangShuai(plan.yueZhi, ying.zhi);
+      p4 += (yingDayWs === '旺' || yingDayWs === '相')
+        ? '应爻旺相而被日辰冲，属于暗动，可能出现突发变化。'
+        : '应爻被日辰冲而无力，属于日破，难以形成实质压力。';
+    }
     /* 世爻自己受日月什么待遇：这一头最容易被漏掉 */
-    if (shi.kong) { p4 += '世爻落旬空，你自己这边眼下也是虚的。'; }
-    if (shi.po) { p4 += '世爻月破，这个月里你自己先受制。'; }
-    if (shi.dayChong) { p4 += '世爻又被日辰冲，心气容易动，别在冲动里做决定。'; }
-    if (mainDef.lq !== '世' && st) {
-      if (ZG.sheng(ywx, shi.wx)) { p4 += '用神生世：这件事本身是往你这边送力的，顺。'; }
+    if (shi.kong) { p4 += '世爻落旬空，你自己这边眼下也是虚的，不宜把未落实的事当成已经定局。'; }
+    if (shi.po) { p4 += '世爻月破，这个月里你自己先受制，硬扛容易消耗。'; }
+    if (shi.dayChong) {
+      var shiDayWs = ZG.wangShuai(plan.yueZhi, shi.zhi);
+      p4 += (shiDayWs === '旺' || shiDayWs === '相')
+        ? '世爻旺相而被日辰冲，属于暗动，自己这一侧可能被突然推动。'
+        : '世爻被日辰冲而无力，属于日破，容易心慌、犹豫或临时改主意。';
+    }
+    var yongOnShi = yong.kind === 'line' && yong.line.shi;
+    if (yongOnShi) {
+      p4 += isDisease
+        ? '病爻临世：病象与自身状态直接相连，重点放在规律就医、检查和作息管理上。'
+        : '用神临世：这件事的关键就在你自己身上，不必先等对方行动。';
+    } else if (st) {
+      if (isDisease) {
+        if (ZG.sheng(ywx, shi.wx)) { p4 += '病爻生世：传统上认为病气容易落到自身，更要注意身体信号，及时检查。'; }
+        else if (ZG.sheng(shi.wx, ywx)) { p4 += '世生病爻：自身状态可能在助长病象，作息、情绪和治疗依从性都要稳住。'; }
+        else if (ZG.ke(ywx, shi.wx)) { p4 += '病爻克世：病象对自身的压迫感较明显，不要拖延或硬扛。'; }
+        else if (ZG.ke(shi.wx, ywx)) { p4 += '世克病爻：自身调理、就医和生活方式调整有制约病象的余地。'; }
+        else { p4 += '病爻与世同气：身体状态与病象相互影响，重点是规律治疗、避免过度焦虑。'; }
+      } else if (ZG.sheng(ywx, shi.wx)) { p4 += '用神生世：这件事本身是往你这边送力的，顺。'; }
       else if (ZG.sheng(shi.wx, ywx)) { p4 += '世生用神：是你在往这件事上使劲，出力多、见效慢。'; }
       else if (ZG.ke(ywx, shi.wx)) { p4 += '用神克世：这件事反过来压你，硬接会吃力。'; }
       else if (ZG.ke(shi.wx, ywx)) { p4 += '世克用神：你压得住它，主动权在你，但要自己动手去取。'; }
@@ -444,28 +504,70 @@
     if (plan.primary.he) { p5.push('这是六合卦：容易黏在一起，谈得拢，也容易拖着不落地。'); }
     if (plan.primary.shiNo === 6) { p5.push('这是游魂卦：人心不定，事情容易反复，先把自己这一头稳住。'); }
     if (plan.primary.shiNo === 7) { p5.push('这是归魂卦：事情多回到原处，旧的关系与旧的做法还会再起作用。'); }
-    if (yong.kind === 'fu') { p5.push('用神伏藏，事情要拐个弯才现，急不来。'); }
-    if (st && st.po) { p5.push('用神月破，这一处最虚，凡是要落在这上面的承诺，都要打个折。'); }
-    if (st && st.kong) { p5.push('用神旬空，眼下空着，等填实才作数。'); }
-    if (st && st.bian && st.bian.huiKe) { p5.push('用神回头受克，往后走容易被自己拖住，别把话说满。'); }
+    if (yong.kind === 'fu') { p5.push(isDisease ? '病爻伏藏，病象可能不显或需要进一步检查，不能凭表面症状下结论。' : '用神伏藏，事情要拐个弯才现，急不来。'); }
+    if (st && st.po) {
+      p5.push(isDisease
+        ? '病爻月破，传统上表示病气受削弱或暂时不稳，但仍需正规复诊确认。'
+        : '用神月破，这一处最虚，凡是要落在这上面的承诺，都要打个折。');
+    }
+    if (st && st.kong) {
+      p5.push(isDisease
+        ? '病爻旬空，眼下病象可能不明显；出空在' + ZG.chuKongText(plan.date.y, plan.date.m, plan.date.d) + '，但不能把出空当作痊愈日期。'
+        : '用神旬空，眼下空着；出空在' + ZG.chuKongText(plan.date.y, plan.date.m, plan.date.d) +
+          '，空支填实的具体日期另看时间窗口。');
+    }
+    if (st && st.bian && st.bian.huiKe) {
+      p5.push(isDisease ? '病爻回头受克，病气有被制约的象，仍需按医嘱完成治疗和复查。' : '用神回头受克，往后走容易被自己拖住，别把话说满。');
+    }
     if (!p5.length) { p5.push('用神这一处没有冲、合、破、空这些额外牵绊，按上面的旺衰与动静看就行。'); }
     items.push({ t: t5, p: p5.join('') });
 
     /* 六、落点 */
-    var score = scoreOf(st);
+    var rawScore = scoreOf(st);
+    var score = isDisease ? -rawScore : rawScore;
     var level = score >= 2.5 ? 'good' : score >= 0.8 ? 'lean' : score > -0.8 ? 'flat' : score > -2.5 ? 'leanBad' : 'bad';
-    var levelText = { good: '眼下偏顺', lean: '偏顺，但要费些力', flat: '平，宜守成观望', leanBad: '偏阻，宜缓一缓', bad: '眼下吃力，宜退一步' }[level];
-
-    var verdict = {
-      good: '这件事有成的底子，当下正是往前推的时候，拖久了反而生变。',
-      lean: '方向没错，但中间要费些周折，先把该补的补齐，再往前推。',
-      flat: '现在看不出明显的推力，也没有明显的阻拦，宜把手上守稳，等外面有动静。',
-      leanBad: '眼前偏紧，硬推容易消耗自己，先收一收，把漏洞补上再谈进。',
-      bad: '这一卦力气不在你这边，勉强撑会伤本，退一步反而留有余地。'
-    }[level];
+    var levelText, verdict;
+    if (isDisease) {
+      levelText = {
+        good: '病象偏弱，调理有机会',
+        lean: '病象有退意，仍需规范治疗',
+        flat: '病象平稳，不能单凭卦判断轻重',
+        leanBad: '病象偏强或有反复，宜尽快检查',
+        bad: '病象较旺，不宜拖延'
+      }[level];
+      verdict = {
+        good: '从卦象看，病气没有明显得势，医药、休息和规律调理的阻力相对小，但仍要按医生安排复诊，不能自行停药。',
+        lean: '病气有减弱或受制约的迹象，但仍可能反复，先把检查、用药、作息和复诊这些环节做扎实。',
+        flat: '卦上没有明显的强力生克，不能据此判断病情轻重；若症状持续、加重或出现危险信号，应及时就医。',
+        leanBad: '卦上病象偏强或有反复，不要硬扛，也不要用偏方代替正规诊疗，尽快把检查和治疗方案确认清楚。',
+        bad: '卦上病气较旺，传统上提示需要更主动地就医、检查和休息；这只是参考，不能替代医生诊断。'
+      }[level];
+    } else {
+      levelText = { good: '眼下偏顺', lean: '偏顺，但要费些力', flat: '平，宜守成观望', leanBad: '偏阻，宜缓一缓', bad: '眼下吃力，宜退一步' }[level];
+      verdict = {
+        good: '这件事有成的底子，当下正是往前推的时候，拖久了反而生变。',
+        lean: '方向没错，但中间要费些周折，先把该补的补齐，再往前推。',
+        flat: '现在看不出明显的推力，也没有明显的阻拦，宜把手上守稳，等外面有动静。',
+        leanBad: '眼前偏紧，硬推容易消耗自己，先收一收，把漏洞补上再谈进。',
+        bad: '这一卦力气不在你这边，勉强撑会伤本，退一步反而留有余地。'
+      }[level];
+    }
 
     var yi = [], bu = [];
-    if (level === 'good' || level === 'lean') {
+    if (isDisease) {
+      if (level === 'good' || level === 'lean') {
+        yi.push('按医嘱用药、复查，记录症状变化');
+        yi.push('保持规律作息、饮食和适度活动，不把卦象当诊断');
+      } else if (level === 'flat') {
+        yi.push('先观察症状变化，必要时做检查或复诊');
+        yi.push('把既往病史、用药和检查结果整理清楚');
+      } else {
+        yi.push('尽快就医检查，不要拖延或硬扛');
+        yi.push('请家属陪同，把症状、持续时间和用药情况讲清楚');
+      }
+      bu.push('自行停药、加药、换药或用偏方替代正规治疗');
+      bu.push('因卦象看似平稳而忽视持续加重的症状');
+    } else if (level === 'good' || level === 'lean') {
       yi.push('把话说定、把时间定下来');
       if (st && st.help) { yi.push('找那个生用神的动爻所代表的人或路子借力'); }
       else { yi.push('先把用神的底气养起来：等月日扶它，或找到能替它说话的人'); }
@@ -482,9 +584,13 @@
       bu.push('硬推、加投入、赌一口气');
       bu.push('在气头上做决定');
     }
-    if (st && st.kong) { yi.push('等出空之后再落定'); }
-    if (st && st.po) { bu.push('这个月里硬碰硬'); }
-    if (yong.kind === 'fu') { yi.push('多问一句、多走一步，别等对方上门'); }
+    if (st && st.kong) {
+      yi.push(isDisease
+        ? '出空在' + ZG.chuKongText(plan.date.y, plan.date.m, plan.date.d) + '前后再结合复诊结果判断变化'
+        : '等出空（' + ZG.chuKongText(plan.date.y, plan.date.m, plan.date.d) + '）后再落定');
+    }
+    if (st && st.po) { bu.push(isDisease ? '带病硬扛或拖延就医' : '这个月里硬碰硬'); }
+    if (yong.kind === 'fu') { yi.push(isDisease ? '主动补充检查和病史，别只凭表面症状判断' : '多问一句、多走一步，别等对方上门'); }
 
     items.push({ t: '落点', p: verdict });
 
@@ -499,7 +605,7 @@
     /* 一句话说清用神的位置与底气，页面与结果图共用 */
     var yongBrief = '';
     if (yong.kind === 'line') {
-      yongBrief = (mainDef.lq === '世' ? '世爻' : mainDef.lq) + ' ' + yzhi + ywx + ' 在' + yong.line.posName;
+      yongBrief = (yong.line.shi ? '世爻（' + mainDef.lq + '）' : mainDef.lq) + ' ' + yzhi + ywx + ' 在' + yong.line.posName;
       if (st) {
         yongBrief += '，' + plan.yueZhi + '月「' + st.ws + '」';
         if (st.daySame) { yongBrief += '，日辰同气'; }
